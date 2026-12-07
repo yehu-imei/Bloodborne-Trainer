@@ -1,0 +1,775 @@
+using System;
+using System.Collections.Generic;
+using BloodborneTrainer.Native;
+
+namespace BloodborneTrainer.Services;
+
+public sealed record PlayerTelemetry(
+    bool IsAttached,
+    int ProcessId,
+    string ProcessName,
+    bool InGame,
+    string CharacterName,
+    int Level,
+    int Hp,
+    int MaxHp,
+    int Stamina,
+    int MaxStamina,
+    int BloodEchoes,
+    int Insight,
+    float PosX,
+    float PosY,
+    float PosZ,
+    bool HasSavedPosition,
+    bool HasUndoPosition);
+
+public sealed class BloodborneTrainerService : IDisposable
+{
+    private const uint CdmNoHitBit = 0x08;
+
+    private readonly Win32Memory _mem = new();
+    private readonly Dictionary<ulong, byte[]> _activeOriginalBytes = new();
+    private bool _caveInitialized;
+
+    private (float X, float Y, float Z)? _savedPosition;
+    private (float X, float Y, float Z)? _undoPosition;
+    private int? _frozenInsightFloor;
+
+    public bool InfiniteHealth { get; private set; }
+    public bool GodModeNoHit { get; private set; }
+    public bool InfStamina { get; private set; }
+    public bool InfBullets { get; private set; }
+    public bool InfItems { get; private set; }
+    public bool NoRallyDecay { get; private set; }
+    public bool KeepEchoesOnDeath { get; private set; }
+    public bool MaxDropRate { get; private set; }
+    public bool InfBloodEchoes { get; private set; }
+    public bool OneHitKill { get; private set; }
+    public bool DamageMultiplierEnabled { get; private set; }
+    public float DamageMultiplier { get; private set; } = 2.0f;
+    public bool EchoesMultiplierEnabled { get; private set; }
+    public float EchoesMultiplier { get; private set; } = 2.0f;
+    public bool PlayerSpeedEnabled { get; private set; }
+    public float PlayerSpeedMultiplier { get; private set; } = 1.5f;
+    public bool MoveSpeedEnabled { get; private set; }
+    public float MoveSpeedMultiplier { get; private set; } = 1.5f;
+    public bool GameSpeedEnabled { get; private set; }
+    public float GameSpeedMultiplier { get; private set; } = 2.0f;
+    public bool Stealth { get; private set; }
+    public bool Silent { get; private set; }
+    public bool NoEnemyAttack { get; private set; }
+    public bool FreezeEnemyAi { get; private set; }
+    public bool FreezeInsight { get; private set; }
+
+    public string CurrentProcessPath => _mem.ProcessPath;
+    public string LastStatusMessage { get; private set; } = string.Empty;
+
+    public bool EnsureAttached()
+    {
+        bool wasAttached = _mem.IsAttached;
+        if (_mem.TryAttach("bb-probe"))
+        {
+            if (!wasAttached)
+            {
+                _caveInitialized = false;
+                _activeOriginalBytes.Clear();
+                ReapplyEnabledToggles();
+            }
+            return true;
+        }
+
+        if (wasAttached)
+        {
+            _caveInitialized = false;
+            _activeOriginalBytes.Clear();
+        }
+        return false;
+    }
+
+    private void ReapplyEnabledToggles()
+    {
+        if (!_mem.IsAttached)
+            return;
+
+        if (InfiniteHealth) ApplyInfiniteHealth(true);
+        if (GodModeNoHit) ApplyGodModeNoHit(true);
+        if (InfStamina) ApplyInfStamina(true);
+        if (InfBullets) ApplyInfBullets(true);
+        if (InfItems) ApplyInfItems(true);
+        if (NoRallyDecay) ApplyNoRally(true);
+        if (KeepEchoesOnDeath) ApplyKeepEchoes(true);
+        if (MaxDropRate) ApplyDropRate(true);
+        if (InfBloodEchoes || EchoesMultiplierEnabled) ApplyBloodEchoesState();
+        if (OneHitKill || DamageMultiplierEnabled) ApplyDamageState();
+        if (PlayerSpeedEnabled) ApplyPlayerSpeed(true);
+        if (MoveSpeedEnabled) ApplyMoveSpeed(true);
+        if (GameSpeedEnabled) ApplyGameSpeed(true);
+        if (Stealth) WriteDebugFlag(BloodborneAddresses.DbgPlayerHide, true);
+        if (Silent) WriteDebugFlag(BloodborneAddresses.DbgPlayerSilence, true);
+        if (NoEnemyAttack) WriteDebugFlag(BloodborneAddresses.DbgAllNoAttack, true);
+        if (FreezeEnemyAi) WriteDebugFlag(BloodborneAddresses.DbgAllNoUpdateAi, true);
+    }
+
+    public PlayerTelemetry PollTelemetry()
+    {
+        if (!EnsureAttached())
+        {
+            return new PlayerTelemetry(false, 0, "bb-probe.exe", false, "-", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                _savedPosition.HasValue, _undoPosition.HasValue);
+        }
+
+        ulong gBase = _mem.GuestBase;
+        ulong pgd = _mem.ResolvePointerChain(gBase + BloodborneAddresses.GameDataManOffset, BloodborneAddresses.PgdToPlayerGameData);
+        ulong pins = _mem.ResolvePointerChain(gBase + BloodborneAddresses.WorldChrManImpOffset, BloodborneAddresses.WcmPlayerIns);
+        ulong cdm = GetPlayerCdm();
+        ulong phys = GetPlayerPhysics();
+
+        bool inGame = pgd > 0x10000 && cdm > 0x10000 && pins > 0x10000;
+        if (!inGame)
+        {
+            return new PlayerTelemetry(true, _mem.ProcessId, _mem.ProcessName, false, "-", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                _savedPosition.HasValue, _undoPosition.HasValue);
+        }
+
+        // Maintain per-instance PlayerIns flags/scales across loads & respawns
+        if (GodModeNoHit)
+            EnsurePlayerNoHitFlag(cdm, true);
+        if (PlayerSpeedEnabled)
+            EnsurePlayerSpeedValue(pins, PlayerSpeedMultiplier);
+
+        string name = _mem.ReadUtf16String(pgd + (ulong)BloodborneAddresses.PgdCharacterName, 16);
+        int level = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdLevel) ?? 0;
+        int echoes = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdBloodEchoes) ?? 0;
+        int insight = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdInsight) ?? 0;
+
+        if (FreezeInsight && _frozenInsightFloor.HasValue && insight < _frozenInsightFloor.Value && insight >= 0)
+        {
+            _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdInsight, _frozenInsightFloor.Value);
+            insight = _frozenInsightFloor.Value;
+        }
+        else if (FreezeInsight && insight > (_frozenInsightFloor ?? 0))
+        {
+            _frozenInsightFloor = insight;
+        }
+
+        int hp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmHp) ?? 0;
+        int maxHp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmMaxHp) ?? 0;
+        int stam = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmStamina) ?? 0;
+        int maxStam = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmMaxStamina) ?? 0;
+
+        float px = 0, py = 0, pz = 0;
+        if (phys > 0x10000)
+        {
+            px = _mem.ReadFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX) ?? 0f;
+            py = _mem.ReadFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4)) ?? 0f;
+            pz = _mem.ReadFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8)) ?? 0f;
+        }
+
+        return new PlayerTelemetry(
+            true, _mem.ProcessId, _mem.ProcessName, true,
+            string.IsNullOrWhiteSpace(name) ? "Hunter" : name,
+            level, hp, maxHp, stam, maxStam, echoes, insight,
+            px, py, pz, _savedPosition.HasValue, _undoPosition.HasValue);
+    }
+
+    private bool EnsureCaveMemory()
+    {
+        if (!_mem.IsAttached)
+            return false;
+        if (_caveInitialized)
+            return true;
+
+        ulong caveVa = _mem.GuestBase + BloodborneAddresses.CaveBaseOffset;
+        if (!_mem.MakeRegionExecutableRW(caveVa, BloodborneAddresses.CaveTotalSize))
+            return false;
+
+        _caveInitialized = true;
+        return true;
+    }
+
+    private bool WriteDebugFlag(ulong offset, bool enable)
+    {
+        if (!_mem.IsAttached)
+            return false;
+        ulong addr = _mem.GuestBase + offset;
+        if (!_activeOriginalBytes.ContainsKey(addr))
+        {
+            byte? orig = _mem.ReadByte(addr);
+            if (!orig.HasValue)
+                return false;
+            _activeOriginalBytes[addr] = new[] { orig.Value };
+        }
+        bool ok = _mem.WriteByte(addr, enable ? (byte)1 : (byte)0);
+        if (!enable && _activeOriginalBytes.ContainsKey(addr))
+            _activeOriginalBytes.Remove(addr);
+        return ok;
+    }
+
+    private bool ApplyCodePatch(ulong patchOffset, byte[] expectedOrig, byte[] moddedBytes, bool enable)
+    {
+        if (!_mem.IsAttached)
+            return false;
+
+        ulong addr = _mem.GuestBase + patchOffset;
+        if (enable)
+        {
+            byte[]? current = _mem.ReadBytes(addr, expectedOrig.Length);
+            if (current == null)
+                return false;
+
+            if (current.AsSpan().SequenceEqual(expectedOrig))
+            {
+                _activeOriginalBytes[addr] = (byte[])expectedOrig.Clone();
+                return _mem.WriteCodeBytes(addr, moddedBytes);
+            }
+
+            if (current.AsSpan().SequenceEqual(moddedBytes))
+            {
+                if (!_activeOriginalBytes.ContainsKey(addr))
+                    _activeOriginalBytes[addr] = (byte[])expectedOrig.Clone();
+                return true;
+            }
+
+            LastStatusMessage = $"Patch byte mismatch at 0x{addr:X}";
+            return false;
+        }
+        else
+        {
+            if (_activeOriginalBytes.TryGetValue(addr, out byte[]? orig))
+            {
+                bool ok = _mem.WriteCodeBytes(addr, orig);
+                if (ok) _activeOriginalBytes.Remove(addr);
+                return ok;
+            }
+
+            byte[]? current = _mem.ReadBytes(addr, expectedOrig.Length);
+            if (current != null && current.AsSpan().SequenceEqual(moddedBytes))
+                return _mem.WriteCodeBytes(addr, expectedOrig);
+            return true;
+        }
+    }
+
+    // ---------------- Feature Setters ----------------
+
+    public bool SetInfiniteHealth(bool enabled)
+    {
+        InfiniteHealth = enabled;
+        return !_mem.IsAttached || ApplyInfiniteHealth(enabled);
+    }
+
+    private bool ApplyInfiniteHealth(bool enabled)
+    {
+        bool okFlag = WriteDebugFlag(BloodborneAddresses.DbgPlayerNoDead, enabled);
+        bool okHook = ApplyDamageState();
+        return okFlag && okHook;
+    }
+
+    public bool SetGodModeNoHit(bool enabled)
+    {
+        GodModeNoHit = enabled;
+        return !_mem.IsAttached || ApplyGodModeNoHit(enabled);
+    }
+
+    private bool ApplyGodModeNoHit(bool enabled)
+    {
+        ulong cdm = GetPlayerCdm();
+        if (cdm == 0)
+            return true; // Will apply once player enters world via PollTelemetry
+        return EnsurePlayerNoHitFlag(cdm, enabled);
+    }
+
+    private bool EnsurePlayerNoHitFlag(ulong cdm, bool enable)
+    {
+        ulong addr = cdm + (ulong)BloodborneAddresses.CdmStatusFlags;
+        int? flags = _mem.ReadInt32(addr);
+        if (!flags.HasValue)
+            return false;
+        uint current = unchecked((uint)flags.Value);
+        uint desired = enable ? (current | CdmNoHitBit) : (current & ~CdmNoHitBit);
+        if (current == desired)
+            return true;
+        return _mem.WriteInt32(addr, unchecked((int)desired));
+    }
+
+    public bool SetOneHitKill(bool enabled)
+    {
+        OneHitKill = enabled;
+        return !_mem.IsAttached || ApplyDamageState();
+    }
+
+    public bool SetDamageMultiplier(bool enabled, float mult)
+    {
+        DamageMultiplierEnabled = enabled;
+        DamageMultiplier = Math.Clamp(mult, 0.1f, 1000f);
+        return !_mem.IsAttached || ApplyDamageState();
+    }
+
+    private bool ApplyDamageState()
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagInfHealth, InfiniteHealth ? (byte)1 : (byte)0);
+        _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagOneHitKill, OneHitKill ? (byte)1 : (byte)0);
+        _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagDamageMult, DamageMultiplierEnabled ? (byte)1 : (byte)0);
+        _mem.WriteFloat(gBase + BloodborneAddresses.SlotValDamageMult, DamageMultiplier);
+
+        bool needHook = InfiniteHealth || OneHitKill || DamageMultiplierEnabled;
+        if (needHook)
+        {
+            byte[] cave = CodeCaveAssembler.BuildDamageCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveDamageOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.DamageHookOffset,
+            gBase + BloodborneAddresses.CaveDamageOffset,
+            BloodborneAddresses.DamageHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.DamageHookOffset, BloodborneAddresses.DamageHookOrig, jump, needHook);
+    }
+
+    public bool SetInfStamina(bool enabled)
+    {
+        InfStamina = enabled;
+        return !_mem.IsAttached || ApplyInfStamina(enabled);
+    }
+
+    private bool ApplyInfStamina(bool enabled)
+    {
+        bool okFlag = WriteDebugFlag(BloodborneAddresses.DbgAllNoStaminaConsume, enabled);
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        if (enabled)
+        {
+            byte[] cave = CodeCaveAssembler.BuildStaminaCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveStaminaOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.StaminaHookOffset,
+            gBase + BloodborneAddresses.CaveStaminaOffset,
+            BloodborneAddresses.StaminaHookOrig.Length);
+
+        return okFlag && ApplyCodePatch(BloodborneAddresses.StaminaHookOffset, BloodborneAddresses.StaminaHookOrig, jump, enabled);
+    }
+
+    public bool SetInfBullets(bool enabled)
+    {
+        InfBullets = enabled;
+        return !_mem.IsAttached || ApplyInfBullets(enabled);
+    }
+
+    private bool ApplyInfBullets(bool enabled)
+    {
+        bool a = WriteDebugFlag(BloodborneAddresses.DbgAllNoArrowConsume, enabled);
+        bool b = WriteDebugFlag(BloodborneAddresses.DbgAllNoMagicQtyConsume, enabled);
+        return a && b;
+    }
+
+    public bool SetInfItems(bool enabled)
+    {
+        InfItems = enabled;
+        return !_mem.IsAttached || ApplyInfItems(enabled);
+    }
+
+    private bool ApplyInfItems(bool enabled)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        if (enabled)
+        {
+            byte[] cave = CodeCaveAssembler.BuildConsumablesCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveConsumablesOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.ConsumablesHookOffset,
+            gBase + BloodborneAddresses.CaveConsumablesOffset,
+            BloodborneAddresses.ConsumablesHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.ConsumablesHookOffset, BloodborneAddresses.ConsumablesHookOrig, jump, enabled);
+    }
+
+    public bool SetNoRallyDecay(bool enabled)
+    {
+        NoRallyDecay = enabled;
+        return !_mem.IsAttached || ApplyNoRally(enabled);
+    }
+
+    private bool ApplyNoRally(bool enabled)
+    {
+        bool p1 = ApplyCodePatch(BloodborneAddresses.NoRallyPatch1Offset, BloodborneAddresses.NoRallyOrig1, BloodborneAddresses.NoRallyMod1, enabled);
+        bool p2 = ApplyCodePatch(BloodborneAddresses.NoRallyPatch2Offset, BloodborneAddresses.NoRallyOrig2, BloodborneAddresses.NoRallyMod2, enabled);
+        return p1 && p2;
+    }
+
+    public bool SetKeepEchoesOnDeath(bool enabled)
+    {
+        KeepEchoesOnDeath = enabled;
+        return !_mem.IsAttached || ApplyKeepEchoes(enabled);
+    }
+
+    private bool ApplyKeepEchoes(bool enabled)
+    {
+        return ApplyCodePatch(BloodborneAddresses.KeepEchoesHookOffset, BloodborneAddresses.KeepEchoesOrig, BloodborneAddresses.KeepEchoesNop, enabled);
+    }
+
+    public bool SetMaxDropRate(bool enabled)
+    {
+        MaxDropRate = enabled;
+        return !_mem.IsAttached || ApplyDropRate(enabled);
+    }
+
+    private bool ApplyDropRate(bool enabled)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        if (enabled)
+        {
+            byte[] cave = CodeCaveAssembler.BuildDropRateCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveDropRateOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.DropRateHookOffset,
+            gBase + BloodborneAddresses.CaveDropRateOffset,
+            BloodborneAddresses.DropRateHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.DropRateHookOffset, BloodborneAddresses.DropRateHookOrig, jump, enabled);
+    }
+
+    public bool SetInfBloodEchoes(bool enabled)
+    {
+        InfBloodEchoes = enabled;
+        return !_mem.IsAttached || ApplyBloodEchoesState();
+    }
+
+    public bool SetEchoesMultiplier(bool enabled, float mult)
+    {
+        EchoesMultiplierEnabled = enabled;
+        EchoesMultiplier = Math.Clamp(mult, 0.1f, 1000f);
+        return !_mem.IsAttached || ApplyBloodEchoesState();
+    }
+
+    private bool ApplyBloodEchoesState()
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagInfEchoes, InfBloodEchoes ? (byte)1 : (byte)0);
+        _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagEchoesMult, EchoesMultiplierEnabled ? (byte)1 : (byte)0);
+        _mem.WriteFloat(gBase + BloodborneAddresses.SlotValEchoesMult, EchoesMultiplier);
+
+        bool needHook = InfBloodEchoes || EchoesMultiplierEnabled;
+        if (needHook)
+        {
+            byte[] cave = CodeCaveAssembler.BuildBloodEchoesCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveBloodEchoesOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.BloodEchoesHookOffset,
+            gBase + BloodborneAddresses.CaveBloodEchoesOffset,
+            BloodborneAddresses.BloodEchoesHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.BloodEchoesHookOffset, BloodborneAddresses.BloodEchoesHookOrig, jump, needHook);
+    }
+
+    public bool SetPlayerSpeed(bool enabled, float mult)
+    {
+        PlayerSpeedEnabled = enabled;
+        PlayerSpeedMultiplier = Math.Clamp(mult, 0.1f, 20f);
+        return !_mem.IsAttached || ApplyPlayerSpeed(enabled);
+    }
+
+    public bool SetMoveSpeed(bool enabled, float mult)
+    {
+        MoveSpeedEnabled = enabled;
+        MoveSpeedMultiplier = Math.Clamp(mult, 0.1f, 20f);
+        return !_mem.IsAttached || ApplyMoveSpeed(enabled);
+    }
+
+    private bool ApplyMoveSpeed(bool enabled)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        float mult = enabled ? MoveSpeedMultiplier : 1.0f;
+        ulong vecAddr = gBase + BloodborneAddresses.SlotVecMoveSpeed;
+        bool okVec = _mem.WriteFloat(vecAddr, mult)
+                  && _mem.WriteFloat(vecAddr + 4, 1.0f)
+                  && _mem.WriteFloat(vecAddr + 8, mult)
+                  && _mem.WriteFloat(vecAddr + 12, 1.0f);
+        if (!okVec)
+            return false;
+
+        if (enabled)
+        {
+            byte[] cave = CodeCaveAssembler.BuildMoveSpeedCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveMoveSpeedOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.MoveSpeedHookOffset,
+            gBase + BloodborneAddresses.CaveMoveSpeedOffset,
+            BloodborneAddresses.MoveSpeedHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.MoveSpeedHookOffset, BloodborneAddresses.MoveSpeedHookOrig, jump, enabled);
+    }
+
+    private bool ApplyPlayerSpeed(bool enabled)
+    {
+        ulong pins = GetPlayerIns();
+        if (pins == 0)
+            return true;
+        return EnsurePlayerSpeedValue(pins, enabled ? PlayerSpeedMultiplier : 1.0f);
+    }
+
+    private bool EnsurePlayerSpeedValue(ulong pins, float target)
+    {
+        ulong addr = pins + (ulong)BloodborneAddresses.PlayerTimeScale;
+        float? cur = _mem.ReadFloat(addr);
+        if (!cur.HasValue)
+            return false;
+        if (Math.Abs(cur.Value - target) < 0.001f)
+            return true;
+        return _mem.WriteFloat(addr, target);
+    }
+
+    public bool SetGameSpeed(bool enabled, float mult)
+    {
+        GameSpeedEnabled = enabled;
+        GameSpeedMultiplier = Math.Clamp(mult, 0.1f, 20f);
+        return !_mem.IsAttached || ApplyGameSpeed(enabled);
+    }
+
+    private bool ApplyGameSpeed(bool enabled)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        _mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, enabled ? GameSpeedMultiplier : 1.0f);
+
+        if (enabled)
+        {
+            byte[] cave = CodeCaveAssembler.BuildGameSpeedCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveGameSpeedOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.GameSpeedHookOffset,
+            gBase + BloodborneAddresses.CaveGameSpeedOffset,
+            BloodborneAddresses.GameSpeedHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.GameSpeedHookOffset, BloodborneAddresses.GameSpeedHookOrig, jump, enabled);
+    }
+
+    public bool SetStealth(bool enabled) { Stealth = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgPlayerHide, enabled); }
+    public bool SetSilent(bool enabled) { Silent = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgPlayerSilence, enabled); }
+    public bool SetNoEnemyAttack(bool enabled) { NoEnemyAttack = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgAllNoAttack, enabled); }
+    public bool SetFreezeEnemyAi(bool enabled) { FreezeEnemyAi = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgAllNoUpdateAi, enabled); }
+
+    public bool SetFreezeInsight(bool enabled)
+    {
+        FreezeInsight = enabled;
+        if (!enabled)
+        {
+            _frozenInsightFloor = null;
+            return true;
+        }
+        if (_mem.IsAttached)
+        {
+            ulong pgd = GetPgd();
+            if (pgd > 0x10000)
+                _frozenInsightFloor = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdInsight);
+        }
+        return true;
+    }
+
+    // ---------------- One-Shot Actions ----------------
+
+    private ulong GetPgd() =>
+        _mem.IsAttached
+            ? _mem.ResolvePointerChain(_mem.GuestBase + BloodborneAddresses.GameDataManOffset, BloodborneAddresses.PgdToPlayerGameData)
+            : 0;
+
+    private ulong GetPlayerIns() =>
+        _mem.IsAttached
+            ? _mem.ResolvePointerChain(_mem.GuestBase + BloodborneAddresses.WorldChrManImpOffset, BloodborneAddresses.WcmPlayerIns)
+            : 0;
+
+    private ulong GetPlayerPhysics() =>
+        _mem.IsAttached
+            ? _mem.ResolvePointerChain(
+                _mem.GuestBase + BloodborneAddresses.WorldChrManImpOffset,
+                BloodborneAddresses.WcmPlayerIns,
+                BloodborneAddresses.PlayerModuleRoot,
+                BloodborneAddresses.ModuleToPhysics)
+            : 0;
+
+    private ulong GetPlayerCdm() =>
+        _mem.IsAttached
+            ? _mem.ResolvePointerChain(
+                _mem.GuestBase + BloodborneAddresses.WorldChrManImpOffset,
+                BloodborneAddresses.WcmPlayerIns,
+                BloodborneAddresses.PlayerModuleRoot,
+                BloodborneAddresses.ModuleToChrData)
+            : 0;
+
+    public bool AddBloodEchoes(int delta)
+    {
+        ulong pgd = GetPgd();
+        if (pgd == 0) return false;
+        int? cur = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdBloodEchoes);
+        if (!cur.HasValue) return false;
+        long next = Math.Clamp((long)cur.Value + delta, 0, 999_999_999);
+        return _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdBloodEchoes, (int)next);
+    }
+
+    public bool AddInsight(int delta)
+    {
+        ulong pgd = GetPgd();
+        if (pgd == 0) return false;
+        int? cur = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdInsight);
+        if (!cur.HasValue) return false;
+        int next = Math.Clamp(cur.Value + delta, 0, 99);
+        if (FreezeInsight) _frozenInsightFloor = next;
+        return _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdInsight, next);
+    }
+
+    public bool AddAttribute(int statOffset, int delta)
+    {
+        ulong pgd = GetPgd();
+        if (pgd == 0) return false;
+        int? cur = _mem.ReadInt32(pgd + (ulong)statOffset);
+        if (!cur.HasValue) return false;
+        int next = Math.Clamp(cur.Value + delta, 1, 99);
+        if (!_mem.WriteInt32(pgd + (ulong)statOffset, next))
+            return false;
+
+        // Always sync Blood Level with the 6 core attributes
+        SyncLevelFromStats(pgd);
+        return true;
+    }
+
+    private void SyncLevelFromStats(ulong pgd)
+    {
+        int vit = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdVitality) ?? 0;
+        int end = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdEndurance) ?? 0;
+        int str = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdStrength) ?? 0;
+        int skl = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdSkill) ?? 0;
+        int blt = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdBloodtinge) ?? 0;
+        int arc = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdArcane) ?? 0;
+        int computedLevel = Math.Clamp(vit + end + str + skl + blt + arc - 50, 4, 544);
+        _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdLevel, computedLevel);
+    }
+
+    public bool RestoreHealthAndStamina()
+    {
+        ulong cdm = GetPlayerCdm();
+        ulong pgd = GetPgd();
+        if (cdm == 0) return false;
+
+        int maxHp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmMaxHp) ?? 0;
+        int maxStam = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmMaxStamina) ?? 0;
+        bool ok = true;
+        if (maxHp > 0)
+        {
+            ok &= _mem.WriteInt32(cdm + (ulong)BloodborneAddresses.CdmHp, maxHp);
+            if (pgd > 0x10000) _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdHp, maxHp);
+        }
+        if (maxStam > 0)
+        {
+            ok &= _mem.WriteInt32(cdm + (ulong)BloodborneAddresses.CdmStamina, maxStam);
+            if (pgd > 0x10000) _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdStamina, maxStam);
+        }
+        return ok;
+    }
+
+    public bool SavePosition()
+    {
+        ulong phys = GetPlayerPhysics();
+        if (phys == 0) return false;
+        float? x = _mem.ReadFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX);
+        float? y = _mem.ReadFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4));
+        float? z = _mem.ReadFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8));
+        if (!x.HasValue || !y.HasValue || !z.HasValue) return false;
+        _savedPosition = (x.Value, y.Value, z.Value);
+        return true;
+    }
+
+    public bool TeleportToSaved()
+    {
+        if (!_savedPosition.HasValue) return false;
+        ulong phys = GetPlayerPhysics();
+        if (phys == 0) return false;
+        float? cx = _mem.ReadFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX);
+        float? cy = _mem.ReadFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4));
+        float? cz = _mem.ReadFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8));
+        if (cx.HasValue && cy.HasValue && cz.HasValue)
+            _undoPosition = (cx.Value, cy.Value, cz.Value);
+
+        var (tx, ty, tz) = _savedPosition.Value;
+        return _mem.WriteFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX, tx)
+            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4), ty)
+            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8), tz);
+    }
+
+    public bool UndoTeleport()
+    {
+        if (!_undoPosition.HasValue) return false;
+        ulong phys = GetPlayerPhysics();
+        if (phys == 0) return false;
+        var (ux, uy, uz) = _undoPosition.Value;
+        return _mem.WriteFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX, ux)
+            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4), uy)
+            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8), uz);
+    }
+
+    public void RestoreAllAndReset()
+    {
+        if (_mem.IsAttached)
+        {
+            ulong cdm = GetPlayerCdm();
+            if (cdm != 0)
+                EnsurePlayerNoHitFlag(cdm, false);
+
+            ulong pins = GetPlayerIns();
+            if (pins != 0)
+                EnsurePlayerSpeedValue(pins, 1.0f);
+
+            foreach (var kvp in _activeOriginalBytes)
+            {
+                if (kvp.Value.Length == 1)
+                    _mem.WriteByte(kvp.Key, kvp.Value[0]);
+                else
+                    _mem.WriteCodeBytes(kvp.Key, kvp.Value);
+            }
+        }
+        _activeOriginalBytes.Clear();
+    }
+
+    public void Dispose()
+    {
+        RestoreAllAndReset();
+        _mem.Dispose();
+    }
+}
