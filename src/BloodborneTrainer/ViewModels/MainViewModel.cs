@@ -204,13 +204,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         LeftItems.Add(new TrainerItemViewModel
         {
-            Id = "AddEchoes", HotkeyKey = "HK_NumDot", LabelKey = "F_AddEchoes", TooltipKey = "Tip_AddEchoes", Kind = TrainerControlKind.ActionWithIntInput, InputValueText = "50000",
-            OnChanged = vm =>
-            {
-                int val = int.TryParse(vm.InputValueText, out int v) ? v : 50000;
-                PlayFeedback(_service.AddBloodEchoes(val));
-                UpdateTelemetry();
-            }
+            Id = "FreezeInsight", HotkeyKey = "HK_NumDot", LabelKey = "F_FreezeInsight", TooltipKey = "Tip_FreezeInsight", Kind = TrainerControlKind.Toggle,
+            OnChanged = vm => PlayFeedback(_service.SetFreezeInsight(vm.IsEnabled))
         });
         LeftItems.Add(new TrainerItemViewModel
         {
@@ -272,7 +267,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RightItems.Add(new TrainerItemViewModel { Id = "AddArc", HotkeyKey = "HK_Ctrl6", LabelKey = "F_AddArc", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdArcane, 5)); UpdateTelemetry(); } });
 
         RightItems.Add(new TrainerItemViewModel { Id = "AddInsight", HotkeyKey = "HK_Ctrl7", LabelKey = "F_AddInsight", TooltipKey = "Tip_AddInsight", Kind = TrainerControlKind.Action, HasSpacingAbove = true, OnChanged = _ => { PlayFeedback(_service.AddInsight(10)); UpdateTelemetry(); } });
-        RightItems.Add(new TrainerItemViewModel { Id = "FreezeInsight", HotkeyKey = "HK_Ctrl8", LabelKey = "F_FreezeInsight", TooltipKey = "Tip_FreezeInsight", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetFreezeInsight(vm.IsEnabled)) });
+        RightItems.Add(new TrainerItemViewModel
+        {
+            Id = "AddEchoes", HotkeyKey = "HK_Ctrl8", LabelKey = "F_AddEchoes", TooltipKey = "Tip_AddEchoes", Kind = TrainerControlKind.ActionWithIntInput, InputValueText = "50000",
+            OnChanged = vm =>
+            {
+                int val = int.TryParse(vm.InputValueText, out int v) ? v : 50000;
+                PlayFeedback(_service.AddBloodEchoes(val));
+                UpdateTelemetry();
+            }
+        });
         RightItems.Add(new TrainerItemViewModel { Id = "HealNow", HotkeyKey = "HK_Ctrl9", LabelKey = "F_HealNow", TooltipKey = "Tip_HealNow", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.RestoreHealthAndStamina()); UpdateTelemetry(); } });
 
         RightItems.Add(new TrainerItemViewModel { Id = "Stealth", HotkeyKey = "HK_Alt1", LabelKey = "F_Stealth", TooltipKey = "Tip_Stealth", Kind = TrainerControlKind.Toggle, HasSpacingAbove = true, OnChanged = vm => PlayFeedback(_service.SetStealth(vm.IsEnabled)) });
@@ -311,7 +315,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotkeyManager.AddFeatureHotkey(NONE, 0x69, () => ById("InfEchoes").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x60, () => ById("OneHitKill").TriggerFromHotkey());
 
-        _hotkeyManager.AddFeatureHotkey(NONE, 0x6E, () => ById("AddEchoes").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(NONE, 0x6E, () => ById("FreezeInsight").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x6B, () => ById("DmgMult").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x6D, () => ById("EchoesMult").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x21, () => ById("PlayerSpeed").TriggerFromHotkey());
@@ -328,7 +332,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x65, () => ById("AddBlt").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x66, () => ById("AddArc").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x67, () => ById("AddInsight").TriggerFromHotkey());
-        _hotkeyManager.AddFeatureHotkey(CTRL, 0x68, () => ById("FreezeInsight").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(CTRL, 0x68, () => ById("AddEchoes").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x69, () => ById("HealNow").TriggerFromHotkey());
 
         _hotkeyManager.AddFeatureHotkey(ALT, 0x61, () => ById("Stealth").TriggerFromHotkey());

@@ -42,8 +42,11 @@ public static class BloodborneAddresses
     public const int CdmMaxStamina = 0x138;
     public const int CdmStatusFlags = 0x200; // bit 0x08 = NoHit (unhittable)
 
-    // Physics Location Offset
+    // Physics Location & Native Teleport Offsets
     public const int PhysicsPosX = 0x1E0;
+    public const int PhysicsPrevPosX = 0x1F0;
+    public const int PhysicsTeleportFlags = 0x210; // write (ushort)0x0101 on warp
+    public const int PhysicsForceSyncFlag = 0x32A; // write (byte)1 on warp
 
     // WorldChrManDbg Flags (1 byte each, 0 or 1)
     public const ulong DbgPlayerNoDead = 0x0553E888UL;
@@ -90,24 +93,34 @@ public static class BloodborneAddresses
     public const ulong DropRateReturnOffset = 0x01576FB1UL;
     public static readonly byte[] DropRateHookOrig = { 0x83, 0xC0, 0x64, 0xC5, 0xFA, 0x2A, 0xC0 };
 
-    public const ulong GameSpeedHookOffset = 0x0103F9F0UL;
-    public const ulong GameSpeedReturnOffset = 0x0103FA01UL;
+    // StepInfo.deltaTime root hook (0x020512A0: push rbp; mov rbp,rsp; push r14; push rbx; mov rbx,rsi)
+    public const ulong GameSpeedHookOffset = 0x020512A0UL;
+    public const ulong GameSpeedReturnOffset = 0x020512AAUL;
     public static readonly byte[] GameSpeedHookOrig =
     {
-        0xC5, 0xFA, 0x10, 0x47, 0x08,
-        0x48, 0x8D, 0x05, 0x04, 0x84, 0x47, 0x04
+        0x55, 0x48, 0x89, 0xE5, 0x41, 0x56, 0x53, 0x48, 0x89, 0xF3
     };
 
-    public const ulong MoveSpeedHookOffset = 0x01A4A911UL;
-    public const ulong MoveSpeedReturnOffset = 0x01A4A91AUL;
+    // ChrTimeModModule dt hook (0x01A38430: push rbp; mov rbp,rsp; push r14; push rbx; sub rsp,0x10)
+    public const ulong PlayerSpeedHookOffset = 0x01A38430UL;
+    public const ulong PlayerSpeedReturnOffset = 0x01A3843BUL;
+    public static readonly byte[] PlayerSpeedHookOrig =
+    {
+        0x55, 0x48, 0x89, 0xE5, 0x41, 0x56, 0x53, 0x48, 0x83, 0xEC, 0x10
+    };
+
+    // ChrPhysicsModule post-movement velocity before [hkpCharacterProxy + 0xA0]
+    public const ulong MoveSpeedHookOffset = 0x01A4ACC7UL;
+    public const ulong MoveSpeedReturnOffset = 0x01A4ACD2UL;
     public static readonly byte[] MoveSpeedHookOrig =
     {
-        0xC4, 0xC1, 0x79, 0x6F, 0x8D, 0xC0, 0x02, 0x00, 0x00
+        0x49, 0x8B, 0x85, 0x18, 0x02, 0x00, 0x00,
+        0x48, 0x8B, 0x40, 0x38
     };
 
     // Dedicated Cave & Shared State Slots (inside zero-filled ELF gap 0x050DB800..0x050DBFFF)
     public const ulong CaveBaseOffset = 0x050DB800UL;
-    public const int CaveTotalSize = 0x400;
+    public const int CaveTotalSize = 0x600;
 
     public const ulong SlotFlagInfHealth = 0x050DB800UL;
     public const ulong SlotFlagOneHitKill = 0x050DB801UL;
@@ -117,6 +130,7 @@ public static class BloodborneAddresses
     public const ulong SlotValDamageMult = 0x050DB808UL;
     public const ulong SlotValEchoesMult = 0x050DB80CUL;
     public const ulong SlotValGameSpeed = 0x050DB810UL;
+    public const ulong SlotValPlayerSpeed = 0x050DB814UL;
     public const ulong SlotVecMoveSpeed = 0x050DB820UL; // 16-byte aligned [mult, 1.0f, mult, 1.0f]
 
     public const ulong CaveDamageOffset = 0x050DB880UL;
@@ -125,5 +139,6 @@ public static class BloodborneAddresses
     public const ulong CaveBloodEchoesOffset = 0x050DB9C0UL;
     public const ulong CaveDropRateOffset = 0x050DBA60UL;
     public const ulong CaveGameSpeedOffset = 0x050DBA90UL;
-    public const ulong CaveMoveSpeedOffset = 0x050DBAE0UL;
+    public const ulong CavePlayerSpeedOffset = 0x050DBAF0UL;
+    public const ulong CaveMoveSpeedOffset = 0x050DBB60UL;
 }

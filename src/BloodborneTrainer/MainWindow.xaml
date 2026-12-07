@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:BloodborneTrainer.ViewModels"
         Title="Bloodborne v1.09 Plus 32 Trainer"
-        Width="950" Height="710"
+        Width="965" Height="710"
         WindowStyle="None"
         AllowsTransparency="False"
         ResizeMode="CanMinimize"
@@ -275,8 +275,8 @@
                 </Grid.Style>
 
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="98"/>
-                    <ColumnDefinition Width="42"/>
+                    <ColumnDefinition Width="92"/>
+                    <ColumnDefinition Width="40"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
@@ -313,7 +313,7 @@
                     <TextBlock Text="{Binding LabelText}" Foreground="#EAEAF0" FontSize="12.5" VerticalAlignment="Center"/>
 
                     <!-- Int Input Box (e.g., Add Blood Echoes [50000]) -->
-                    <TextBox Width="76" Margin="10,0,0,0"
+                    <TextBox Width="66" Margin="8,0,0,0"
                              Style="{StaticResource FlingNumberBoxStyle}"
                              Text="{Binding InputValueText, UpdateSourceTrigger=PropertyChanged}">
                         <TextBox.Visibility>
@@ -418,7 +418,7 @@
             <!-- Main Body -->
             <Grid Grid.Row="1" Margin="14,12,14,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="212"/>
+                    <ColumnDefinition Width="218"/>
                     <ColumnDefinition Width="16"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -430,7 +430,7 @@
                                RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
 
-                    <!-- Process, Game Version & Launcher Status -->
+                    <!-- Process & Attach Status -->
                     <Border Background="#24252A" BorderBrush="#35363E" BorderThickness="1" CornerRadius="3" Padding="9,7" Margin="0,8,0,0">
                         <StackPanel>
                             <Grid>
@@ -440,18 +440,6 @@
                             <Grid Margin="0,2,0,0">
                                 <TextBlock Text="{Binding PidLabelText}" Foreground="#9CA0A8" FontSize="11"/>
                                 <TextBlock Text="{Binding PidDisplay}" Foreground="#E89B35" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right"/>
-                            </Grid>
-                            <Grid Margin="0,2,0,0">
-                                <TextBlock Text="{Binding GameVerLabelText}" Foreground="#9CA0A8" FontSize="11"/>
-                                <TextBlock Text="{Binding GameVersionDisplay}" Foreground="#D8DBE2" FontSize="11" HorizontalAlignment="Right"/>
-                            </Grid>
-                            <Grid Margin="0,2,0,0">
-                                <TextBlock Text="{Binding LauncherLabelText}" Foreground="#9CA0A8" FontSize="11"/>
-                                <TextBlock Text="{Binding LauncherDisplay}" Foreground="#D8DBE2" FontSize="11" HorizontalAlignment="Right"/>
-                            </Grid>
-                            <Grid Margin="0,2,0,0">
-                                <TextBlock Text="{Binding TargetVersionLabelText}" Foreground="#9CA0A8" FontSize="11"/>
-                                <TextBlock Text="{Binding TargetVersionValueText}" Foreground="#9CA0A8" FontSize="11" HorizontalAlignment="Right"/>
                             </Grid>
                             <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                 <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,1,6,0">
@@ -484,10 +472,22 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Author, Trainer Version & Update Check -->
-                    <StackPanel Margin="2,8,0,0">
-                        <TextBlock Text="{Binding AuthorLineText}" Foreground="#B8BBC3" FontSize="11"/>
-                        <TextBlock Text="{Binding TrainerVersionLineText}" Foreground="#8A8E98" FontSize="11" Margin="0,3,0,0"/>
+                    <!-- Bottom-Left: Game/Launcher Versions, Author, Trainer Version & Update Check -->
+                    <StackPanel Margin="2,9,2,0">
+                        <Grid>
+                            <TextBlock Text="{Binding GameVerLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
+                            <TextBlock Text="{Binding GameVersionDisplay}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <Grid Margin="0,2,0,0">
+                            <TextBlock Text="{Binding TargetVersionLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
+                            <TextBlock Text="{Binding TargetVersionValueText}" Foreground="#B4B8C2" FontSize="10.8" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <Grid Margin="0,2,0,0">
+                            <TextBlock Text="{Binding LauncherLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
+                            <TextBlock Text="{Binding LauncherDisplay}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <TextBlock Text="{Binding AuthorLineText}" Foreground="#C4C7CF" FontSize="11" Margin="0,5,0,0"/>
+                        <TextBlock Text="{Binding TrainerVersionLineText}" Foreground="#8A8E98" FontSize="11" Margin="0,2,0,0"/>
                         <Button Content="{Binding CheckUpdateBtnText}" Style="{StaticResource UpdateLinkBtnStyle}"
                                 Command="{Binding CheckUpdateCommand}" Margin="0,3,0,0"/>
                         <TextBlock Text="{Binding UpdateStatusDisplay}" Foreground="#E89B35" FontSize="10.5"
@@ -506,17 +506,17 @@
                     <!-- Column Header Bar -->
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.12*"/>
+                            <ColumnDefinition Width="1.04*"/>
                             <ColumnDefinition Width="16"/>
-                            <ColumnDefinition Width="0.92*"/>
+                            <ColumnDefinition Width="1.00*"/>
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
-                            <TextBlock Text="{Binding HeaderHotkeyText}" Width="98" Foreground="#B8BBC3" FontSize="12.5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding HeaderHotkeyText}" Width="92" Foreground="#B8BBC3" FontSize="12.5" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding HeaderFeatureText}" Foreground="#B8BBC3" FontSize="12.5" FontWeight="SemiBold"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <TextBlock Text="{Binding HeaderHotkeyText}" Width="98" Foreground="#B8BBC3" FontSize="12.5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding HeaderHotkeyText}" Width="92" Foreground="#B8BBC3" FontSize="12.5" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding HeaderFeatureText}" Foreground="#B8BBC3" FontSize="12.5" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Grid>
@@ -524,9 +524,9 @@
                     <!-- Left & Right ItemsControl -->
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.12*"/>
+                            <ColumnDefinition Width="1.04*"/>
                             <ColumnDefinition Width="16"/>
-                            <ColumnDefinition Width="0.92*"/>
+                            <ColumnDefinition Width="1.00*"/>
                         </Grid.ColumnDefinitions>
 
                         <ItemsControl Grid.Column="0" ItemsSource="{Binding LeftItems}" ItemTemplate="{StaticResource TrainerRowTemplate}"/>

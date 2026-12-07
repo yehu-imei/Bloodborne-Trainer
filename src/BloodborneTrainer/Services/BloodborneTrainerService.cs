@@ -131,11 +131,9 @@ public sealed class BloodborneTrainerService : IDisposable
                 _savedPosition.HasValue, _undoPosition.HasValue);
         }
 
-        // Maintain per-instance PlayerIns flags/scales across loads & respawns
+        // Maintain per-instance PlayerIns flags across loads & respawns
         if (GodModeNoHit)
             EnsurePlayerNoHitFlag(cdm, true);
-        if (PlayerSpeedEnabled)
-            EnsurePlayerSpeedValue(pins, PlayerSpeedMultiplier);
 
         string name = _mem.ReadUtf16String(pgd + (ulong)BloodborneAddresses.PgdCharacterName, 16);
         int level = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdLevel) ?? 0;
@@ -524,6 +522,10 @@ public sealed class BloodborneTrainerService : IDisposable
             if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveMoveSpeedOffset, cave))
                 return false;
         }
+        else
+        {
+            System.Threading.Thread.Sleep(20);
+        }
 
         byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
             gBase + BloodborneAddresses.MoveSpeedHookOffset,
@@ -535,21 +537,31 @@ public sealed class BloodborneTrainerService : IDisposable
 
     private bool ApplyPlayerSpeed(bool enabled)
     {
-        ulong pins = GetPlayerIns();
-        if (pins == 0)
-            return true;
-        return EnsurePlayerSpeedValue(pins, enabled ? PlayerSpeedMultiplier : 1.0f);
-    }
-
-    private bool EnsurePlayerSpeedValue(ulong pins, float target)
-    {
-        ulong addr = pins + (ulong)BloodborneAddresses.PlayerTimeScale;
-        float? cur = _mem.ReadFloat(addr);
-        if (!cur.HasValue)
+        if (!EnsureCaveMemory())
             return false;
-        if (Math.Abs(cur.Value - target) < 0.001f)
-            return true;
-        return _mem.WriteFloat(addr, target);
+
+        ulong gBase = _mem.GuestBase;
+        float mult = enabled ? PlayerSpeedMultiplier : 1.0f;
+        if (!_mem.WriteFloat(gBase + BloodborneAddresses.SlotValPlayerSpeed, mult))
+            return false;
+
+        if (enabled)
+        {
+            byte[] cave = CodeCaveAssembler.BuildPlayerSpeedCave(gBase);
+            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CavePlayerSpeedOffset, cave))
+                return false;
+        }
+        else
+        {
+            System.Threading.Thread.Sleep(20);
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + BloodborneAddresses.PlayerSpeedHookOffset,
+            gBase + BloodborneAddresses.CavePlayerSpeedOffset,
+            BloodborneAddresses.PlayerSpeedHookOrig.Length);
+
+        return ApplyCodePatch(BloodborneAddresses.PlayerSpeedHookOffset, BloodborneAddresses.PlayerSpeedHookOrig, jump, enabled);
     }
 
     public bool SetGameSpeed(bool enabled, float mult)
@@ -565,13 +577,18 @@ public sealed class BloodborneTrainerService : IDisposable
             return false;
 
         ulong gBase = _mem.GuestBase;
-        _mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, enabled ? GameSpeedMultiplier : 1.0f);
+        if (!_mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, enabled ? GameSpeedMultiplier : 1.0f))
+            return false;
 
         if (enabled)
         {
             byte[] cave = CodeCaveAssembler.BuildGameSpeedCave(gBase);
             if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveGameSpeedOffset, cave))
                 return false;
+        }
+        else
+        {
+            System.Threading.Thread.Sleep(20);
         }
 
         byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
@@ -728,9 +745,7 @@ public sealed class BloodborneTrainerService : IDisposable
             _undoPosition = (cx.Value, cy.Value, cz.Value);
 
         var (tx, ty, tz) = _savedPosition.Value;
-        return _mem.WriteFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX, tx)
-            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4), ty)
-            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8), tz);
+        return WriteTeleportPosition(phys, tx, ty, tz);
     }
 
     public bool UndoTeleport()
@@ -739,9 +754,25 @@ public sealed class BloodborneTrainerService : IDisposable
         ulong phys = GetPlayerPhysics();
         if (phys == 0) return false;
         var (ux, uy, uz) = _undoPosition.Value;
-        return _mem.WriteFloat(phys + (ulong)BloodborneAddresses.PhysicsPosX, ux)
-            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 4), uy)
-            && _mem.WriteFloat(phys + (ulong)(BloodborneAddresses.PhysicsPosX + 8), uz);
+        return WriteTeleportPosition(phys, ux, uy, uz);
+    }
+
+    private bool WriteTeleportPosition(ulong phys, float x, float y, float z)
+    {
+        byte[] vec16 = new byte[16];
+        Buffer.BlockCopy(BitConverter.GetBytes(x), 0, vec16, 0, 4);
+        Buffer.BlockCopy(BitConverter.GetBytes(y), 0, vec16, 4, 4);
+        Buffer.BlockCopy(BitConverter.GetBytes(z), 0, vec16, 8, 4);
+        Buffer.BlockCopy(BitConverter.GetBytes(1.0f), 0, vec16, 12, 4);
+
+        ulong hkpProxy = _mem.ResolvePointerChain(phys + 0x218, 0x38);
+        if (hkpProxy > 0x10000)
+            _mem.WriteBytes(hkpProxy + 0x70, vec16);
+
+        return _mem.WriteBytes(phys + (ulong)BloodborneAddresses.PhysicsPosX, vec16)
+            && _mem.WriteBytes(phys + (ulong)BloodborneAddresses.PhysicsPrevPosX, vec16)
+            && _mem.WriteBytes(phys + (ulong)BloodborneAddresses.PhysicsTeleportFlags, new byte[] { 1, 1 })
+            && _mem.WriteByte(phys + (ulong)BloodborneAddresses.PhysicsForceSyncFlag, 1);
     }
 
     public void RestoreAllAndReset()
@@ -752,9 +783,12 @@ public sealed class BloodborneTrainerService : IDisposable
             if (cdm != 0)
                 EnsurePlayerNoHitFlag(cdm, false);
 
-            ulong pins = GetPlayerIns();
-            if (pins != 0)
-                EnsurePlayerSpeedValue(pins, 1.0f);
+            ulong gBase = _mem.GuestBase;
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, 1.0f);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotValPlayerSpeed, 1.0f);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed, 1.0f);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed + 8, 1.0f);
+            System.Threading.Thread.Sleep(20);
 
             foreach (var kvp in _activeOriginalBytes)
             {

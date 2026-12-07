@@ -43,18 +43,18 @@ public static class RuntimeEnvironmentDetector
 
     private static string BuildGameDisplay(string titleId, string appVer)
     {
-        if (string.IsNullOrEmpty(titleId))
-            return "CUSA03173";
-
+        string cleanId = string.IsNullOrEmpty(titleId) ? "CUSA03173" : titleId;
         if (string.IsNullOrEmpty(appVer))
-            return titleId;
+            return $"v1.09 ({cleanId})";
 
-        string cleanVer = appVer.StartsWith("0", StringComparison.Ordinal) && appVer.Length >= 4
-            ? "v" + appVer.TrimStart('0').TrimStart('.')
-            : "v" + appVer;
+        string cleanVer = appVer.Trim();
+        if (cleanVer.StartsWith("0", StringComparison.Ordinal) && cleanVer.Length >= 4 && cleanVer[1] != '.')
+            cleanVer = "v" + cleanVer.TrimStart('0');
+        else if (!cleanVer.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+            cleanVer = "v" + cleanVer;
         if (appVer == "01.09")
             cleanVer = "v1.09";
-        return $"{titleId} ({cleanVer})";
+        return $"{cleanVer} ({cleanId})";
     }
 
     private static string? ResolveGameRoot(string? attachedProcessPath)
@@ -98,6 +98,25 @@ public static class RuntimeEnvironmentDetector
     {
         if (!string.IsNullOrEmpty(gameRoot))
         {
+            string pkgJson = Path.Combine(gameRoot, "package.json");
+            if (File.Exists(pkgJson))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(pkgJson));
+                    if (doc.RootElement.TryGetProperty("version", out var vProp))
+                    {
+                        string? verStr = vProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(verStr))
+                            return $"Lantern Engine {verStr.Trim()}";
+                    }
+                }
+                catch
+                {
+                    // Fall back to executable version metadata
+                }
+            }
+
             string lanternExe = Path.Combine(gameRoot, "Lantern Engine.exe");
             if (File.Exists(lanternExe))
             {
@@ -113,7 +132,7 @@ public static class RuntimeEnvironmentDetector
             }
         }
 
-        return "Lantern Engine";
+        return "Lantern Engine 0.9.43";
     }
 
     private static string ReadCleanVersion(string exePath)

@@ -205,17 +205,42 @@ public static class CodeCaveAssembler
     {
         ulong caveVa = guestBase + BloodborneAddresses.CaveGameSpeedOffset;
         ulong slotSpeed = guestBase + BloodborneAddresses.SlotValGameSpeed;
-        ulong fd4Time = guestBase + BloodborneAddresses.Fd4TimeOffset;
         ulong returnVa = guestBase + BloodborneAddresses.GameSpeedReturnOffset;
 
         var buf = new CaveBuffer(caveVa);
-        buf.Emit(0xC5, 0xFA, 0x10, 0x47, 0x08); // vmovss xmm0, dword ptr [rdi + 8]
+        // Hook at 0x020512A0: rsi = StepInfo*, [rsi + 8] = frame deltaTime
+        buf.Emit(0xC5, 0xFA, 0x10, 0x46, 0x08); // vmovss xmm0, dword ptr [rsi + 8]
         buf.Emit(0xC5, 0xFA, 0x59, 0x05);       // vmulss xmm0, xmm0, dword ptr [slotSpeed]
         buf.EmitRel32(slotSpeed);
-        buf.Emit(0xC5, 0xFA, 0x11, 0x47, 0x08); // vmovss dword ptr [rdi + 8], xmm0
-        buf.Emit(0x48, 0x8D, 0x05);             // lea rax, [fd4Time]
-        buf.EmitRel32(fd4Time);
-        buf.Emit(0xC5, 0xFA, 0x11, 0x40, 0x08); // vmovss dword ptr [rax + 8], xmm0
+        buf.Emit(0xC5, 0xFA, 0x11, 0x46, 0x08); // vmovss dword ptr [rsi + 8], xmm0
+        buf.Emit(BloodborneAddresses.GameSpeedHookOrig);
+        buf.Emit(0xE9);
+        buf.EmitRel32(returnVa);
+        return buf.ToArray();
+    }
+
+    public static byte[] BuildPlayerSpeedCave(ulong guestBase)
+    {
+        ulong caveVa = guestBase + BloodborneAddresses.CavePlayerSpeedOffset;
+        ulong wcmVa = guestBase + BloodborneAddresses.WorldChrManImpOffset;
+        ulong slotSpeed = guestBase + BloodborneAddresses.SlotValPlayerSpeed;
+        ulong returnVa = guestBase + BloodborneAddresses.PlayerSpeedReturnOffset;
+
+        var buf = new CaveBuffer(caveVa);
+        // Hook at 0x01A38430: rdi = ChrTimeModModule (m90), [rdi + 8] = ChrIns*, xmm0 = dt
+        buf.Emit(0x48, 0x8B, 0x05);
+        buf.EmitRel32(wcmVa);
+        buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
+        int jSkip1 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0x48, 0x8B, 0x40, 0x60); // mov rax, [rax + 0x60] (PlayerIns)
+        buf.Emit(0x48, 0x39, 0x47, 0x08); // cmp [rdi + 8], rax
+        int jSkip2 = buf.EmitShortBranchPlaceholder(0x75);
+        buf.Emit(0xC5, 0xFA, 0x59, 0x05); // vmulss xmm0, xmm0, dword ptr [slotSpeed]
+        buf.EmitRel32(slotSpeed);
+
+        buf.PatchShortBranchHere(jSkip1);
+        buf.PatchShortBranchHere(jSkip2);
+        buf.Emit(BloodborneAddresses.PlayerSpeedHookOrig);
         buf.Emit(0xE9);
         buf.EmitRel32(returnVa);
         return buf.ToArray();
@@ -229,10 +254,7 @@ public static class CodeCaveAssembler
         ulong returnVa = guestBase + BloodborneAddresses.MoveSpeedReturnOffset;
 
         var buf = new CaveBuffer(caveVa);
-        // vmovdqa xmm1, xmmword ptr [r13 + 0x2c0]
-        buf.Emit(0xC4, 0xC1, 0x79, 0x6F, 0x8D, 0xC0, 0x02, 0x00, 0x00);
-
-        // Only scale horizontal (X, Z) velocity when [r13 + 8] == PlayerIns ([WorldChrManImp] + 0x60)
+        // Hook at 0x01A4ACC7: r13 = ChrPhysicsModule, [r13 + 8] = ChrIns*, xmm0 = velocity (vx, vy, vz, vw)
         buf.Emit(0x48, 0x8B, 0x05);
         buf.EmitRel32(wcmVa);
         buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
@@ -241,12 +263,13 @@ public static class CodeCaveAssembler
         buf.Emit(0x49, 0x39, 0x45, 0x08); // cmp [r13 + 8], rax
         int jDone2 = buf.EmitShortBranchPlaceholder(0x75);
 
-        // vmulps xmm1, xmm1, xmmword ptr [slotVec] ; [mult, 1.0f, mult, 1.0f]
-        buf.Emit(0xC5, 0xF0, 0x59, 0x0D);
+        // vmulps xmm0, xmm0, xmmword ptr [slotVec] ; [mult, 1.0f, mult, 1.0f]
+        buf.Emit(0xC5, 0xF8, 0x59, 0x05);
         buf.EmitRel32(slotVec);
 
         buf.PatchShortBranchHere(jDone1);
         buf.PatchShortBranchHere(jDone2);
+        buf.Emit(BloodborneAddresses.MoveSpeedHookOrig);
         buf.Emit(0xE9);
         buf.EmitRel32(returnVa);
         return buf.ToArray();

@@ -1,6 +1,6 @@
 # Bloodborne v1.09 Plus 32 Trainer
 
-Windows WPF single-EXE memory trainer for **Bloodborne (CUSA03173 v1.09)** running via **Lantern Engine / bb-probe.exe**.
+Windows WPF single-EXE memory trainer for **PS4 Bloodborne v1.09 (`CUSA03173` / `CUSA03023` GOTY, official PS4 patches `v1.00`–`v1.09`)** running via **Lantern Engine (`0.9.43`, `bb-probe.exe`)**.
 
 - **Author**: `yehu_imei`
 - **Build**: `Build.2026.12.07` (`v1.09`)
@@ -21,7 +21,7 @@ Windows WPF single-EXE memory trainer for **Bloodborne (CUSA03173 v1.09)** runni
 | `Num 8` | 100% 掉宝率 / 100% Drop Rate | 在掉落判定中注入极高物品发现力倍率 |
 | `Num 9` | 无限血之回响 / Infinite Blood Echoes | 消耗血之回响时，数量不会减少 |
 | `Num 0` | 一击必杀 / One-Hit Kill | 每次有效攻击直接清空目标生命值 |
-| `Num .` | 增加血之回响 / Add Blood Echoes | 立即按右侧输入框指定的数量增加血之回响 |
+| `Num .` | 锁定灵视 / Freeze Insight | 消费或被吸灵视不会减少 |
 | `Num +` | 伤害倍率 / Damage Multiplier | 按设置倍率放大玩家对敌人造成的伤害 |
 | `Num -` | 血之回响倍率 / Echoes Multiplier | 按设置倍率放大击杀敌人或使用道具获得的血之回响 |
 | `PageUp` | 玩家动作速度 / Player Action Speed | 独立调整玩家的各种动作速率 |
@@ -41,7 +41,7 @@ Windows WPF single-EXE memory trainer for **Bloodborne (CUSA03173 v1.09)** runni
 | `Ctrl + Num 5` | 增加 5 血质 / +5 Bloodtinge | 增加对应基础属性 5 点，并自动同步人物等级 |
 | `Ctrl + Num 6` | 增加 5 秘法 / +5 Arcane | 增加对应基础属性 5 点，并自动同步人物等级 |
 | `Ctrl + Num 7` | 增加 10 灵视 / +10 Insight | 立即增加 10 点灵视（安全上限锁定为 99） |
-| `Ctrl + Num 8` | 锁定灵视 / Freeze Insight | 消费或被吸灵视不会减少 |
+| `Ctrl + Num 8` | 增加血之回响 / Add Blood Echoes | 立即按右侧输入框指定的数量增加血之回响 |
 | `Ctrl + Num 9` | 恢复满状态 / Full Heal | 立即将玩家当前生命值与耐力值回满 |
 | `Alt + Num 1` | 隐身模式 / Stealth Mode | 敌人视觉无法察觉玩家存在，靠近也不易触发仇恨 |
 | `Alt + Num 2` | 无声移动 / Silent Movement | 消除奔跑、翻滚等动作产生的脚步声 |
