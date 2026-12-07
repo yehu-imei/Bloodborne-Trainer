@@ -134,6 +134,8 @@ public sealed class BloodborneTrainerService : IDisposable
         // Maintain per-instance PlayerIns flags across loads & respawns
         if (GodModeNoHit)
             EnsurePlayerNoHitFlag(cdm, true);
+        if (InfiniteHealth)
+            RefillPlayerHealthIfNeeded(force: false, cdm: cdm);
 
         string name = _mem.ReadUtf16String(pgd + (ulong)BloodborneAddresses.PgdCharacterName, 16);
         int level = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdLevel) ?? 0;
@@ -259,7 +261,47 @@ public sealed class BloodborneTrainerService : IDisposable
     {
         bool okFlag = WriteDebugFlag(BloodborneAddresses.DbgPlayerNoDead, enabled);
         bool okHook = ApplyDamageState();
-        return okFlag && okHook;
+        bool okNoDmg = ApplyPlayerCheckHook(
+            BloodborneAddresses.PlayerNoDamageHookOffset,
+            BloodborneAddresses.PlayerNoDamageReturnOffset,
+            BloodborneAddresses.PlayerNoDamageHookOrig,
+            BloodborneAddresses.CavePlayerNoDamageOffset,
+            BloodborneAddresses.SlotFlagInfHealth,
+            directChrIns: true,
+            returnByte: 1,
+            enable: enabled);
+        if (enabled)
+            RefillPlayerHealthIfNeeded(force: true);
+        return okFlag && okHook && okNoDmg;
+    }
+
+    private void RefillPlayerHealthIfNeeded(bool force, ulong cdm = 0)
+    {
+        if (!_mem.IsAttached)
+            return;
+
+        if (cdm == 0)
+            cdm = GetPlayerCdm();
+        if (cdm == 0)
+            return;
+
+        int? maxHp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmMaxHp);
+        if (!maxHp.HasValue || maxHp.Value <= 0)
+            return;
+
+        int? curHp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmHp);
+        if (force || !curHp.HasValue || curHp.Value < maxHp.Value)
+            _mem.WriteInt32(cdm + (ulong)BloodborneAddresses.CdmHp, maxHp.Value);
+
+        ulong pgd = GetPgd();
+        if (pgd > 0x10000)
+        {
+            int? pgdMaxHp = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdMaxHp);
+            int targetHp = pgdMaxHp.HasValue && pgdMaxHp.Value > 0 ? pgdMaxHp.Value : maxHp.Value;
+            int? pgdHp = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdHp);
+            if (force || !pgdHp.HasValue || pgdHp.Value < targetHp)
+                _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdHp, targetHp);
+        }
     }
 
     public bool SetGodModeNoHit(bool enabled)
@@ -270,10 +312,83 @@ public sealed class BloodborneTrainerService : IDisposable
 
     private bool ApplyGodModeNoHit(bool enabled)
     {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        if (!_mem.WriteByte(gBase + BloodborneAddresses.SlotFlagGodMode, enabled ? (byte)1 : (byte)0))
+            return false;
+
+        bool ok = true;
+        ok &= ApplyPlayerCheckHook(
+            BloodborneAddresses.GodIsNoHitHookOffset,
+            BloodborneAddresses.GodIsNoHitReturnOffset,
+            BloodborneAddresses.GodIsNoHitHookOrig,
+            BloodborneAddresses.CaveGodIsNoHitOffset,
+            BloodborneAddresses.SlotFlagGodMode,
+            directChrIns: true,
+            returnByte: 1,
+            enable: enabled);
+        ok &= ApplyPlayerCheckHook(
+            BloodborneAddresses.GodCanHitHookOffset,
+            BloodborneAddresses.GodCanHitReturnOffset,
+            BloodborneAddresses.GodCanHitHookOrig,
+            BloodborneAddresses.CaveGodCanHitOffset,
+            BloodborneAddresses.SlotFlagGodMode,
+            directChrIns: false,
+            returnByte: 0,
+            enable: enabled);
+        ok &= ApplyPlayerCheckHook(
+            BloodborneAddresses.GodTakeHitHookOffset,
+            BloodborneAddresses.GodTakeHitReturnOffset,
+            BloodborneAddresses.GodTakeHitHookOrig,
+            BloodborneAddresses.CaveGodTakeHitOffset,
+            BloodborneAddresses.SlotFlagGodMode,
+            directChrIns: false,
+            returnByte: 0,
+            enable: enabled);
+        ok &= ApplyPlayerCheckHook(
+            BloodborneAddresses.GodCdmNoHitHookOffset,
+            BloodborneAddresses.GodCdmNoHitReturnOffset,
+            BloodborneAddresses.GodCdmNoHitHookOrig,
+            BloodborneAddresses.CaveGodCdmNoHitOffset,
+            BloodborneAddresses.SlotFlagGodMode,
+            directChrIns: false,
+            returnByte: 1,
+            enable: enabled);
+
         ulong cdm = GetPlayerCdm();
-        if (cdm == 0)
-            return true; // Will apply once player enters world via PollTelemetry
-        return EnsurePlayerNoHitFlag(cdm, enabled);
+        if (cdm != 0)
+            EnsurePlayerNoHitFlag(cdm, enabled);
+
+        return ok;
+    }
+
+    private bool ApplyPlayerCheckHook(
+        ulong hookOffset,
+        ulong returnOffset,
+        byte[] origBytes,
+        ulong caveOffset,
+        ulong slotFlagOffset,
+        bool directChrIns,
+        byte returnByte,
+        bool enable)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        ulong gBase = _mem.GuestBase;
+        if (enable)
+        {
+            byte[] cave = CodeCaveAssembler.BuildPlayerCheckReturnCave(
+                gBase, caveOffset, slotFlagOffset, directChrIns, returnByte, origBytes, returnOffset);
+            if (!_mem.WriteCodeBytes(gBase + caveOffset, cave))
+                return false;
+        }
+
+        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
+            gBase + hookOffset, gBase + caveOffset, origBytes.Length);
+        return ApplyCodePatch(hookOffset, origBytes, jump, enable);
     }
 
     private bool EnsurePlayerNoHitFlag(ulong cdm, bool enable)
@@ -784,6 +899,8 @@ public sealed class BloodborneTrainerService : IDisposable
                 EnsurePlayerNoHitFlag(cdm, false);
 
             ulong gBase = _mem.GuestBase;
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagInfHealth, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagGodMode, 0);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotValPlayerSpeed, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed, 1.0f);

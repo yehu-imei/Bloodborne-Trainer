@@ -275,6 +275,68 @@ public static class CodeCaveAssembler
         return buf.ToArray();
     }
 
+    /// <summary>
+    /// Builds a shared player-isolated early-return cave hook for NoHit / CanHit / TakeHit / NoDamage.
+    /// When the slot flag is non-zero and rdi (or [rdi + 8]) matches PlayerIns, returns returnByte immediately.
+    /// </summary>
+    public static byte[] BuildPlayerCheckReturnCave(
+        ulong guestBase,
+        ulong caveOffset,
+        ulong slotFlagOffset,
+        bool directChrIns,
+        byte returnByte,
+        byte[] origBytes,
+        ulong returnOffset)
+    {
+        ulong caveVa = guestBase + caveOffset;
+        ulong slotFlagVa = guestBase + slotFlagOffset;
+        ulong wcmVa = guestBase + BloodborneAddresses.WorldChrManImpOffset;
+        ulong returnVa = guestBase + returnOffset;
+
+        var buf = new CaveBuffer(caveVa);
+        // cmp byte ptr [rip + slotFlagVa], 0
+        buf.Emit(0x80, 0x3D);
+        buf.EmitRel32(slotFlagVa, extraBytesAfterDisp: 1);
+        buf.Emit(0x00);
+        int jOrig1 = buf.EmitShortBranchPlaceholder(0x74);
+
+        int jOrig2 = -1;
+        if (!directChrIns)
+        {
+            buf.Emit(0x48, 0x85, 0xFF); // test rdi, rdi
+            jOrig2 = buf.EmitShortBranchPlaceholder(0x74);
+        }
+
+        // mov rax, qword ptr [rip + wcmVa]
+        buf.Emit(0x48, 0x8B, 0x05);
+        buf.EmitRel32(wcmVa);
+        buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
+        int jOrig3 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0x48, 0x8B, 0x40, 0x60); // mov rax, [rax + 0x60] (PlayerIns)
+
+        if (directChrIns)
+            buf.Emit(0x48, 0x39, 0xC7); // cmp rdi, rax
+        else
+            buf.Emit(0x48, 0x39, 0x47, 0x08); // cmp [rdi + 8], rax
+        int jOrig4 = buf.EmitShortBranchPlaceholder(0x75);
+
+        if (returnByte == 0)
+            buf.Emit(0x31, 0xC0); // xor eax, eax
+        else
+            buf.Emit(0xB0, returnByte); // mov al, returnByte
+        buf.Emit(0xC3); // ret
+
+        buf.PatchShortBranchHere(jOrig1);
+        if (jOrig2 >= 0)
+            buf.PatchShortBranchHere(jOrig2);
+        buf.PatchShortBranchHere(jOrig3);
+        buf.PatchShortBranchHere(jOrig4);
+        buf.Emit(origBytes);
+        buf.Emit(0xE9);
+        buf.EmitRel32(returnVa);
+        return buf.ToArray();
+    }
+
     private sealed class CaveBuffer
     {
         private readonly ulong _baseVa;

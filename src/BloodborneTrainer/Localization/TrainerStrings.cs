@@ -119,7 +119,7 @@ public static class TrainerStrings
         ["F_HealNow"] = ("恢复满状态", "恢復滿狀態", "Full Heal"),
 
         // Detailed Hover Tooltips (no trailing period)
-        ["Tip_InfHealth"] = ("生命值不会减少，依然会被击中", "生命值不會減少，依然會被擊中", "HP never decreases, though you can still be hit"),
+        ["Tip_InfHealth"] = ("生命值保持满值，依然会被击中", "生命值保持滿值，依然會被擊中", "HP stays full, though you can still be hit"),
         ["Tip_GodMode"] = ("不会受到攻击判定，敌人攻击直接穿透玩家", "不會受到攻擊判定，敵人攻擊直接穿透玩家", "Attacks pass straight through the player with zero hit detection"),
         ["Tip_InfStamina"] = ("精力保持满值，攻击、闪避、奔跑均不消耗耐力", "精力保持滿值，攻擊、閃避、奔跑均不消耗耐力", "Stamina stays full during attacks, dodges, and sprinting"),
         ["Tip_InfBullets"] = ("消耗水银子弹与秘法道具时不会减少使用次数", "消耗水銀子彈與秘法道具時不會減少使用次數", "Firing guns or casting Hunter Tools will not consume bullets"),

@@ -109,7 +109,7 @@ public static class BloodborneAddresses
         0x55, 0x48, 0x89, 0xE5, 0x41, 0x56, 0x53, 0x48, 0x83, 0xEC, 0x10
     };
 
-    // ChrPhysicsModule post-movement velocity before [hkpCharacterProxy + 0xA0]
+    // MoveSpeed cave hook (ChrPhysicsModule)
     public const ulong MoveSpeedHookOffset = 0x01A4ACC7UL;
     public const ulong MoveSpeedReturnOffset = 0x01A4ACD2UL;
     public static readonly byte[] MoveSpeedHookOrig =
@@ -118,15 +118,38 @@ public static class BloodborneAddresses
         0x48, 0x8B, 0x40, 0x38
     };
 
+    // GodMode (True No-Hit) Hook Sites (all verified against eboot.elf)
+    public const ulong GodIsNoHitHookOffset = 0x019048A0UL; // PlayerIns::IsNoHit (vt+0x4A8)
+    public const ulong GodIsNoHitReturnOffset = 0x019048A7UL;
+    public static readonly byte[] GodIsNoHitHookOrig = { 0x48, 0x8B, 0x4F, 0x18, 0x8A, 0x51, 0x20 };
+
+    public const ulong GodCanHitHookOffset = 0x01A29C40UL; // CanAttackHitTarget (melee hitbox check)
+    public const ulong GodCanHitReturnOffset = 0x01A29C46UL;
+    public static readonly byte[] GodCanHitHookOrig = { 0x55, 0x48, 0x89, 0xE5, 0x41, 0x57 };
+
+    public const ulong GodTakeHitHookOffset = 0x01A2A600UL; // ChrDamageModule::TakeHit
+    public const ulong GodTakeHitReturnOffset = 0x01A2A606UL;
+    public static readonly byte[] GodTakeHitHookOrig = { 0x55, 0x48, 0x89, 0xE5, 0x41, 0x57 };
+
+    public const ulong GodCdmNoHitHookOffset = 0x01A583F0UL; // ChrDataModule::IsNoHit
+    public const ulong GodCdmNoHitReturnOffset = 0x01A583F6UL;
+    public static readonly byte[] GodCdmNoHitHookOrig = { 0x55, 0x48, 0x89, 0xE5, 0xB0, 0x01 };
+
+    // Infinite Health No-Damage Hook Site (PlayerIns::IsNoDamage vt+0x4B0)
+    public const ulong PlayerNoDamageHookOffset = 0x01904930UL;
+    public const ulong PlayerNoDamageReturnOffset = 0x01904937UL;
+    public static readonly byte[] PlayerNoDamageHookOrig = { 0x48, 0x8B, 0x4F, 0x18, 0x8A, 0x51, 0x20 };
+
     // Dedicated Cave & Shared State Slots (inside zero-filled ELF gap 0x050DB800..0x050DBFFF)
     public const ulong CaveBaseOffset = 0x050DB800UL;
-    public const int CaveTotalSize = 0x600;
+    public const int CaveTotalSize = 0x700;
 
     public const ulong SlotFlagInfHealth = 0x050DB800UL;
     public const ulong SlotFlagOneHitKill = 0x050DB801UL;
     public const ulong SlotFlagDamageMult = 0x050DB802UL;
     public const ulong SlotFlagInfEchoes = 0x050DB803UL;
     public const ulong SlotFlagEchoesMult = 0x050DB804UL;
+    public const ulong SlotFlagGodMode = 0x050DB805UL;
     public const ulong SlotValDamageMult = 0x050DB808UL;
     public const ulong SlotValEchoesMult = 0x050DB80CUL;
     public const ulong SlotValGameSpeed = 0x050DB810UL;
@@ -141,4 +164,9 @@ public static class BloodborneAddresses
     public const ulong CaveGameSpeedOffset = 0x050DBA90UL;
     public const ulong CavePlayerSpeedOffset = 0x050DBAF0UL;
     public const ulong CaveMoveSpeedOffset = 0x050DBB60UL;
+    public const ulong CaveGodIsNoHitOffset = 0x050DBBB0UL;
+    public const ulong CaveGodCanHitOffset = 0x050DBC00UL;
+    public const ulong CaveGodTakeHitOffset = 0x050DBC50UL;
+    public const ulong CaveGodCdmNoHitOffset = 0x050DBCA0UL;
+    public const ulong CavePlayerNoDamageOffset = 0x050DBCF0UL;
 }

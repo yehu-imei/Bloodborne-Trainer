@@ -12,7 +12,7 @@ Windows WPF single-EXE memory trainer for **PS4 Bloodborne v1.09 (`CUSA03173` / 
 | Hotkey | Option | Description |
 | :--- | :--- | :--- |
 | `Num 1` | 无敌模式 / God Mode | 不会受到攻击判定，敌人攻击直接穿透玩家 |
-| `Num 2` | 无限生命 / Infinite Health | 生命值不会减少，依然会被击中 |
+| `Num 2` | 无限生命 / Infinite Health | 生命值保持满值，依然会被击中 |
 | `Num 3` | 无限耐力 / Infinite Stamina | 精力保持满值，攻击、闪避、奔跑均不消耗耐力 |
 | `Num 4` | 无限子弹 / Infinite Bullets | 消耗水银子弹与秘法道具时不会减少使用次数 |
 | `Num 5` | 物品不减 / Infinite Items | 防止使用血瓶、纸张等消耗品时数量减少 |
