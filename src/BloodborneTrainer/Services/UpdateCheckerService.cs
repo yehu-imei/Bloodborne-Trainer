@@ -22,6 +22,7 @@ public static class UpdateCheckerService
     public const string TrainerBuildVersion = "Build.2026.12.07";
     public const string TrainerTagVersion = "v1.0.9";
     public const string AuthorName = "yehu_imei";
+    public const string AuthorProfileUrl = "https://github.com/yehu-imei";
     public const string RepoUrl = "https://github.com/yehu-imei/Bloodborne-Trainer";
     public const string ReleasesPageUrl = "https://github.com/yehu-imei/Bloodborne-Trainer/releases";
     public const string ReleasesLatestApi = "https://api.github.com/repos/yehu-imei/Bloodborne-Trainer/releases/latest";

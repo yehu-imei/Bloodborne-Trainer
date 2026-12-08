@@ -441,22 +441,25 @@
                     <!-- Process & Attach Status -->
                     <Border Background="#24252A" BorderBrush="#35363E" BorderThickness="1" CornerRadius="3" Padding="9,7" Margin="0,8,0,0">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,1,6,0">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="#888B94"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsAttached}" Value="True">
-                                                    <Setter Property="Fill" Value="#4CC36B"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                                <TextBlock Text="{Binding StatusDisplay}" FontSize="11" Foreground="#C8CBD2" TextWrapping="Wrap"/>
-                            </StackPanel>
                             <Grid>
+                                <TextBlock Text="{Binding StatusLabelText}" Foreground="#9CA0A8" FontSize="11"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,1,6,0">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="#888B94"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsAttached}" Value="True">
+                                                        <Setter Property="Fill" Value="#4CC36B"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock Text="{Binding StatusDisplay}" FontSize="11" Foreground="#C8CBD2"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,2,0,0">
                                 <TextBlock Text="{Binding ProcessLabelText}" Foreground="#9CA0A8" FontSize="11"/>
                                 <TextBlock Text="{Binding ProcessNameDisplay}" Foreground="#E6E6EA" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                             </Grid>
@@ -490,8 +493,16 @@
                             <TextBlock Text="{Binding LauncherLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
                             <TextBlock Text="{Binding LauncherDisplay}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
                         </Grid>
-                        <TextBlock Text="{Binding TrainerVersionLineText}" Foreground="#8A8E98" FontSize="11" Margin="0,5,0,0"/>
-                        <TextBlock Text="{Binding AuthorLineText}" Foreground="#C4C7CF" FontSize="11" Margin="0,2,0,0"/>
+                        <Grid Margin="0,2,0,0">
+                            <TextBlock Text="{Binding TrainerVerLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
+                            <TextBlock Text="{Binding TrainerVerValueText}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <Grid Margin="0,4,0,0">
+                            <TextBlock Text="{Binding AuthorLabelText}" Foreground="#9CA0A8" FontSize="11"/>
+                            <Button Content="{Binding AuthorNameText}" Style="{StaticResource UpdateLinkBtnStyle}"
+                                    HorizontalAlignment="Right" ToolTip="{Binding AuthorProfileUrl}"
+                                    Command="{Binding OpenAuthorProfileCommand}"/>
+                        </Grid>
                         <Button Content="{Binding CheckUpdateBtnText}" Style="{StaticResource UpdateLinkBtnStyle}"
                                 Command="{Binding CheckUpdateCommand}" Margin="0,3,0,0"/>
                         <TextBlock Text="{Binding UpdateStatusDisplay}" Foreground="#E89B35" FontSize="10.5"

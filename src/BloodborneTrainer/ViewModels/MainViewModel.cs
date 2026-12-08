@@ -40,6 +40,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<TrainerItemViewModel> LeftItems { get; } = new();
     public ObservableCollection<TrainerItemViewModel> RightItems { get; } = new();
     public ICommand CheckUpdateCommand { get; }
+    public ICommand OpenAuthorProfileCommand { get; }
 
     public TrainerLanguage CurrentLanguage
     {
@@ -74,12 +75,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string TitleText => L("Title");
     public string SubtitleText => L("Subtitle");
+    public string StatusLabelText => L("StatusLabel");
     public string ProcessLabelText => L("ProcessLabel");
     public string PidLabelText => L("PidLabel");
     public string GameVerLabelText => L("GameVerLabel");
     public string LauncherLabelText => L("LauncherLabel");
-    public string AuthorLineText => L("AuthorLine");
-    public string TrainerVersionLineText => L("TrainerVersionLine");
+    public string TrainerVerLabelText => L("TrainerVerLabel");
+    public string TrainerVerValueText => UpdateCheckerService.TrainerBuildVersion;
+    public string AuthorLabelText => L("AuthorLabel");
+    public string AuthorNameText => UpdateCheckerService.AuthorName;
+    public string AuthorProfileUrl => UpdateCheckerService.AuthorProfileUrl;
     public string CheckUpdateBtnText => L("CheckUpdateBtn");
     public string TelemetryHeaderText => L("TelemetryHeader");
     public string CharNameLabel => L("CharName");
@@ -112,6 +117,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public MainViewModel()
     {
         CheckUpdateCommand = new RelayCommand(_ => _ = CheckForUpdateAsync());
+        OpenAuthorProfileCommand = new RelayCommand(_ => UpdateCheckerService.OpenUrl(UpdateCheckerService.AuthorProfileUrl));
         BuildTrainerItems();
         RefreshLocalizedText();
         RefreshEnvironmentMetadata();
@@ -412,12 +418,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsEnglish));
         OnPropertyChanged(nameof(TitleText));
         OnPropertyChanged(nameof(SubtitleText));
+        OnPropertyChanged(nameof(StatusLabelText));
         OnPropertyChanged(nameof(ProcessLabelText));
         OnPropertyChanged(nameof(PidLabelText));
         OnPropertyChanged(nameof(GameVerLabelText));
         OnPropertyChanged(nameof(LauncherLabelText));
-        OnPropertyChanged(nameof(AuthorLineText));
-        OnPropertyChanged(nameof(TrainerVersionLineText));
+        OnPropertyChanged(nameof(TrainerVerLabelText));
+        OnPropertyChanged(nameof(AuthorLabelText));
         OnPropertyChanged(nameof(CheckUpdateBtnText));
         OnPropertyChanged(nameof(TelemetryHeaderText));
         OnPropertyChanged(nameof(CharNameLabel));
