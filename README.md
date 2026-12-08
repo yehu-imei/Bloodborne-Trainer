@@ -2,7 +2,7 @@
 
 Windows WPF single-EXE memory trainer for **PS4 Bloodborne v1.09 (`CUSA03173` / `CUSA03023` GOTY, official PS4 patches `v1.00`–`v1.09`)** running via **Lantern Engine (`0.9.43`, `bb-probe.exe`)**.
 
-- **Author**: `yehu_imei`
+- **Author**: `yehu-imei`
 - **Build**: `Build.2026.12.07` (`v1.09`)
 - **Supported Languages**: 简体中文 / 繁體中文 / English
 

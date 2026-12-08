@@ -497,12 +497,12 @@
                             <TextBlock Text="{Binding TrainerVerLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
                             <TextBlock Text="{Binding TrainerVerValueText}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
                         </Grid>
-                        <Grid Margin="0,4,0,0">
-                            <TextBlock Text="{Binding AuthorLabelText}" Foreground="#9CA0A8" FontSize="11"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="{Binding AuthorLabelText}" Foreground="#9CA0A8" FontSize="11" Margin="0,0,4,0"/>
                             <Button Content="{Binding AuthorNameText}" Style="{StaticResource UpdateLinkBtnStyle}"
-                                    HorizontalAlignment="Right" ToolTip="{Binding AuthorProfileUrl}"
+                                    ToolTip="{Binding AuthorProfileUrl}"
                                     Command="{Binding OpenAuthorProfileCommand}"/>
-                        </Grid>
+                        </StackPanel>
                         <Button Content="{Binding CheckUpdateBtnText}" Style="{StaticResource UpdateLinkBtnStyle}"
                                 Command="{Binding CheckUpdateCommand}" Margin="0,3,0,0"/>
                         <TextBlock Text="{Binding UpdateStatusDisplay}" Foreground="#E89B35" FontSize="10.5"
