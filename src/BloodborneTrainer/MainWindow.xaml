@@ -479,10 +479,6 @@
                             <TextBlock Text="{Binding GameVersionDisplay}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
                         </Grid>
                         <Grid Margin="0,2,0,0">
-                            <TextBlock Text="{Binding TargetVersionLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
-                            <TextBlock Text="{Binding TargetVersionValueText}" Foreground="#B4B8C2" FontSize="10.8" HorizontalAlignment="Right"/>
-                        </Grid>
-                        <Grid Margin="0,2,0,0">
                             <TextBlock Text="{Binding LauncherLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
                             <TextBlock Text="{Binding LauncherDisplay}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
                         </Grid>

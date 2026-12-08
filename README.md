@@ -18,8 +18,8 @@ Windows WPF single-EXE memory trainer for **PS4 Bloodborne v1.09 (`CUSA03173` / 
 | `Num 5` | 物品不减 / Infinite Items | 防止使用血瓶、纸张等消耗品时数量减少 |
 | `Num 6` | 虚血不衰减 / No Rally Decay | 受击后出现的橙色可回复虚血槽不会随时间消退 |
 | `Num 7` | 死亡不掉回响 / Keep Echoes on Death | 角色死亡时不会清空身上当前持有的血之回响 |
-| `Num 8` | 100% 掉宝率 / 100% Drop Rate | 在掉落判定中注入极高物品发现力倍率 |
-| `Num 9` | 无限血之回响 / Infinite Blood Echoes | 消耗血之回响时，数量不会减少 |
+| `Num 8` | 锁定血之回响 / Lock Blood Echoes | 消耗血之回响时，数量不会减少 |
+| `Num 9` | 100% 掉宝率 / 100% Drop Rate | 去除掉落表空选项权重，必出可用道具或装备 |
 | `Num 0` | 一击必杀 / One-Hit Kill | 每次有效攻击直接清空目标生命值 |
 | `Num .` | 锁定灵视 / Freeze Insight | 消费或被吸灵视不会减少 |
 | `Num +` | 伤害倍率 / Damage Multiplier | 按设置倍率放大玩家对敌人造成的伤害 |
@@ -40,11 +40,11 @@ Windows WPF single-EXE memory trainer for **PS4 Bloodborne v1.09 (`CUSA03173` / 
 | `Ctrl + Num 4` | 增加 5 技巧 / +5 Skill | 增加对应基础属性 5 点，并自动同步人物等级 |
 | `Ctrl + Num 5` | 增加 5 血质 / +5 Bloodtinge | 增加对应基础属性 5 点，并自动同步人物等级 |
 | `Ctrl + Num 6` | 增加 5 秘法 / +5 Arcane | 增加对应基础属性 5 点，并自动同步人物等级 |
-| `Ctrl + Num 7` | 增加 10 灵视 / +10 Insight | 立即增加 10 点灵视（安全上限锁定为 99） |
+| `Ctrl + Num 7` | 增加灵视 / Add Insight | 增加输入框中指定数量的灵视（上限99） |
 | `Ctrl + Num 8` | 增加血之回响 / Add Blood Echoes | 立即按右侧输入框指定的数量增加血之回响 |
-| `Ctrl + Num 9` | 恢复满状态 / Full Heal | 立即将玩家当前生命值与耐力值回满 |
-| `Alt + Num 1` | 隐身模式 / Stealth Mode | 敌人视觉无法察觉玩家存在，靠近也不易触发仇恨 |
-| `Alt + Num 2` | 无声移动 / Silent Movement | 消除奔跑、翻滚等动作产生的脚步声 |
+| `Ctrl + Num 9` | 恢复满状态 / Full Heal | 立即将玩家当前生命值与耐力值回满，并清除未回复虚血 |
+| `Alt + Num 1` | 隐身模式 / Stealth Mode | 同时屏蔽敌人的视觉与AI听觉察觉，避免触发警戒 |
+| `Alt + Num 2` | 无声移动 / Silent Movement | 消除敌人对奔跑、翻滚等动作脚步声的AI感知（本地音效仍保留） |
 | `Alt + Num 3` | 敌人不攻击 / Enemies Don't Attack | 敌人可以移动或警戒，但不会主动发起攻击 |
 | `Alt + Num 4` | 冻结敌人 AI / Freeze Enemy AI | 冻结全部敌人的 AI 思考，使其保持原地静止 |
 

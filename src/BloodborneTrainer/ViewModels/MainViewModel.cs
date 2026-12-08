@@ -78,8 +78,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string PidLabelText => L("PidLabel");
     public string GameVerLabelText => L("GameVerLabel");
     public string LauncherLabelText => L("LauncherLabel");
-    public string TargetVersionLabelText => L("TargetVersionLabel");
-    public string TargetVersionValueText => L("TargetVersionValue");
     public string AuthorLineText => L("AuthorLine");
     public string TrainerVersionLineText => L("TrainerVersionLine");
     public string CheckUpdateBtnText => L("CheckUpdateBtn");
@@ -198,8 +196,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         LeftItems.Add(new TrainerItemViewModel { Id = "InfItems", HotkeyKey = "HK_Num5", LabelKey = "F_InfItems", TooltipKey = "Tip_InfItems", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetInfItems(vm.IsEnabled)) });
         LeftItems.Add(new TrainerItemViewModel { Id = "NoRally", HotkeyKey = "HK_Num6", LabelKey = "F_NoRally", TooltipKey = "Tip_NoRally", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetNoRallyDecay(vm.IsEnabled)) });
         LeftItems.Add(new TrainerItemViewModel { Id = "KeepEchoes", HotkeyKey = "HK_Num7", LabelKey = "F_KeepEchoes", TooltipKey = "Tip_KeepEchoes", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetKeepEchoesOnDeath(vm.IsEnabled)) });
-        LeftItems.Add(new TrainerItemViewModel { Id = "MaxDrop", HotkeyKey = "HK_Num8", LabelKey = "F_MaxDrop", TooltipKey = "Tip_MaxDrop", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetMaxDropRate(vm.IsEnabled)) });
-        LeftItems.Add(new TrainerItemViewModel { Id = "InfEchoes", HotkeyKey = "HK_Num9", LabelKey = "F_InfEchoes", TooltipKey = "Tip_InfEchoes", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetInfBloodEchoes(vm.IsEnabled)) });
+        LeftItems.Add(new TrainerItemViewModel { Id = "InfEchoes", HotkeyKey = "HK_Num8", LabelKey = "F_InfEchoes", TooltipKey = "Tip_InfEchoes", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetInfBloodEchoes(vm.IsEnabled)) });
+        LeftItems.Add(new TrainerItemViewModel { Id = "MaxDrop", HotkeyKey = "HK_Num9", LabelKey = "F_MaxDrop", TooltipKey = "Tip_MaxDrop", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetMaxDropRate(vm.IsEnabled)) });
         LeftItems.Add(new TrainerItemViewModel { Id = "OneHitKill", HotkeyKey = "HK_Num0", LabelKey = "F_OneHitKill", TooltipKey = "Tip_OneHitKill", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetOneHitKill(vm.IsEnabled)) });
 
         LeftItems.Add(new TrainerItemViewModel
@@ -266,7 +264,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RightItems.Add(new TrainerItemViewModel { Id = "AddBlt", HotkeyKey = "HK_Ctrl5", LabelKey = "F_AddBlt", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdBloodtinge, 5)); UpdateTelemetry(); } });
         RightItems.Add(new TrainerItemViewModel { Id = "AddArc", HotkeyKey = "HK_Ctrl6", LabelKey = "F_AddArc", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdArcane, 5)); UpdateTelemetry(); } });
 
-        RightItems.Add(new TrainerItemViewModel { Id = "AddInsight", HotkeyKey = "HK_Ctrl7", LabelKey = "F_AddInsight", TooltipKey = "Tip_AddInsight", Kind = TrainerControlKind.Action, HasSpacingAbove = true, OnChanged = _ => { PlayFeedback(_service.AddInsight(10)); UpdateTelemetry(); } });
+        RightItems.Add(new TrainerItemViewModel
+        {
+            Id = "AddInsight", HotkeyKey = "HK_Ctrl7", LabelKey = "F_AddInsight", TooltipKey = "Tip_AddInsight", Kind = TrainerControlKind.ActionWithIntInput, InputValueText = "10", HasSpacingAbove = true,
+            OnChanged = vm =>
+            {
+                int val = int.TryParse(vm.InputValueText, out int v) ? v : 10;
+                PlayFeedback(_service.AddInsight(val));
+                UpdateTelemetry();
+            }
+        });
         RightItems.Add(new TrainerItemViewModel
         {
             Id = "AddEchoes", HotkeyKey = "HK_Ctrl8", LabelKey = "F_AddEchoes", TooltipKey = "Tip_AddEchoes", Kind = TrainerControlKind.ActionWithIntInput, InputValueText = "50000",
@@ -311,8 +318,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotkeyManager.AddFeatureHotkey(NONE, 0x65, () => ById("InfItems").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x66, () => ById("NoRally").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x67, () => ById("KeepEchoes").TriggerFromHotkey());
-        _hotkeyManager.AddFeatureHotkey(NONE, 0x68, () => ById("MaxDrop").TriggerFromHotkey());
-        _hotkeyManager.AddFeatureHotkey(NONE, 0x69, () => ById("InfEchoes").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(NONE, 0x68, () => ById("InfEchoes").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(NONE, 0x69, () => ById("MaxDrop").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x60, () => ById("OneHitKill").TriggerFromHotkey());
 
         _hotkeyManager.AddFeatureHotkey(NONE, 0x6E, () => ById("FreezeInsight").TriggerFromHotkey());
@@ -409,8 +416,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PidLabelText));
         OnPropertyChanged(nameof(GameVerLabelText));
         OnPropertyChanged(nameof(LauncherLabelText));
-        OnPropertyChanged(nameof(TargetVersionLabelText));
-        OnPropertyChanged(nameof(TargetVersionValueText));
         OnPropertyChanged(nameof(AuthorLineText));
         OnPropertyChanged(nameof(TrainerVersionLineText));
         OnPropertyChanged(nameof(CheckUpdateBtnText));

@@ -20,7 +20,7 @@
 - `PT_LOAD[0]`（代码段）：文件偏移 `0x4000`，虚拟地址 `0x0`，文件大小 `0x50D96DC`
 - `PT_LOAD[1]`（数据段）：起始虚拟地址 `0x50DC000`
 
-在 `0x050D96DC .. 0x050DC000` 之间存在约 `0x2924` 字节的全零对齐填充区。由于它与所有游戏 `.text` 代码段的距离均在 2GB 以内，修改器直接使用 **`CaveBaseOffset = 0x050DB800`（`CaveTotalSize = 0x700`，即 `0x050DB800 .. 0x050DBF00`）** 并通过 `VirtualProtectEx(..., PAGE_EXECUTE_READWRITE)` 赋权，从而无需跨段 `VirtualAllocEx` + 14 字节绝对跳转跳板，所有 Hook 均可使用紧凑的 5 字节 `E9 rel32` 近跳转及 `[rip + rel32]` 访存。
+在 `0x050D96DC .. 0x050DC000` 之间存在约 `0x2924` 字节的全零对齐填充区。由于它与所有游戏 `.text` 代码段的距离均在 2GB 以内，修改器直接使用 **`CaveBaseOffset = 0x050DB000`（`CaveTotalSize = 0x1000`，即 `0x050DB000 .. 0x050DC000`）** 并通过 `VirtualProtectEx(..., PAGE_EXECUTE_READWRITE)` 赋权，从而无需跨段 `VirtualAllocEx` + 14 字节绝对跳转跳板，所有 Hook 均可使用紧凑的 5 字节 `E9 rel32` 近跳转及 `[rip + rel32]` 访存。
 
 ### 1.3 版本与启动器探测
 [`RuntimeEnvironmentDetector.cs`](src/BloodborneTrainer/Services/RuntimeEnvironmentDetector.cs) 通过宿主进程路径向上回溯游戏根目录：
@@ -68,10 +68,16 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
   ├─ +0x3B0  -> 模块容器指针 (PlayerModuleRoot)
   │    ├─ +0x08 -> ChrActCtrlModule（+0x1BC 含行为无敌标记）
   │    ├─ +0x20 -> ChrDataModule (CDM)
+  │    │    ├─ +0xF0  : ChrIns*（所属角色实例指针）
   │    │    ├─ +0xF8  : int32 当前 HP
   │    │    ├─ +0xFC  : int32 最大 HP
+  │    │    ├─ +0x108 : float 虚血总量 (CdmRallyTotal)
+  │    │    ├─ +0x10C : float 虚血基准/剩余 (CdmRallyBase)
+  │    │    ├─ +0x118 : float 虚血窗口计时器 (CdmRallyTimer)
+  │    │    ├─ +0x120 : float 待回复虚血增量 (CdmRallyPending)
   │    │    ├─ +0x134 : int32 当前耐力
   │    │    ├─ +0x138 : int32 最大耐力
+  │    │    ├─ +0x148 : float 虚血比例 (CdmRallyRatio)
   │    │    └─ +0x200 : uint16 状态标志位（bit1=0x02 NoDamage, bit3=0x08 NoHit, bit4=0x10 等）
   │    ├─ +0x68 -> ChrPhysicsModule
   │    │    ├─ +0x1E0 : vec4 当前坐标 (X, Y, Z, W)
@@ -94,8 +100,8 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 | `0x0553E88A` | `DbgAllNoStaminaConsume` | **全局** | 不消耗精力（仍需配合耐力恢复 Hook 维持满条） |
 | `0x0553E88C` | `DbgAllNoArrowConsume` | **全局** | 水银子弹等弹药类消耗不减 |
 | `0x0553E88D` | `DbgAllNoMagicQtyConsume` | **全局** | 秘法道具/猎人工具使用次数不减 |
-| `0x0553E88E` | `DbgPlayerHide` | **仅玩家** | 隐身模式（屏蔽敌人视觉察觉） |
-| `0x0553E88F` | `DbgPlayerSilence` | **仅玩家** | 无声移动（消除奔跑/翻滚脚步声） |
+| `0x0553E88E` | `DbgPlayerHide` | **仅玩家** | 隐身模式（仅屏蔽敌人视觉，因此修改器需联动 `0x01A552C3` 屏蔽 AI 听觉） |
+| `0x0553E88F` | `DbgPlayerSilence` | **仅玩家** | 无声移动（仅抑制 `WorldAiSoundMan` AI 声音事件，不静音本地脚步音效） |
 | `0x0553E893` | `DbgAllNoAttack` | **全局 AI** | 敌人可移动/警戒，但不主动发起攻击 |
 | `0x0553E895` | `DbgAllNoUpdateAi` | **全局 AI** | 冻结所有敌人 AI 思考更新 |
 
@@ -103,7 +109,7 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 
 ---
 
-## 3. Code Cave 共享内存布局（`0x050DB800 .. 0x050DBF00`）
+## 3. Code Cave 共享内存布局（`0x050DB000 .. 0x050DC000`）
 
 ### 3.1 共享开关与数值槽
 
@@ -112,29 +118,43 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 | `0x050DB800` | `1B` | `SlotFlagInfHealth`（无限生命 / PlayerIsNoDamage 开关） |
 | `0x050DB801` | `1B` | `SlotFlagOneHitKill`（一击必杀开关） |
 | `0x050DB802` | `1B` | `SlotFlagDamageMult`（伤害倍率开关） |
-| `0x050DB803` | `1B` | `SlotFlagInfEchoes`（无限血之回响开关） |
+| `0x050DB803` | `1B` | `SlotFlagInfEchoes`（锁定血之回响开关） |
 | `0x050DB804` | `1B` | `SlotFlagEchoesMult`（血之回响倍率开关） |
 | `0x050DB805` | `1B` | `SlotFlagGodMode`（真·无敌模式开关） |
+| `0x050DB806` | `1B` | `SlotFlagMaxDrop`（100% 掉宝率开关） |
+| `0x050DB807` | `1B` | `SlotFlagFreezeInsight`（锁定灵视开关） |
 | `0x050DB808` | `4B` | `SlotValDamageMult`（`float` 伤害倍率） |
 | `0x050DB80C` | `4B` | `SlotValEchoesMult`（`float` 血之回响倍率） |
 | `0x050DB810` | `4B` | `SlotValGameSpeed`（`float` 全局游戏速度倍率） |
 | `0x050DB814` | `4B` | `SlotValPlayerSpeed`（`float` 玩家动作速度倍率） |
+| `0x050DB818` | `1B` | `SlotFlagStealth`（隐身模式联动 AI 静音开关） |
 | `0x050DB820` | `16B` | `SlotVecMoveSpeed`（16 字节对齐 `vec4`: `[mult, 1.0f, mult, 1.0f]`） |
 
 ### 3.2 各功能 Code Cave 分配区间
 
-| 起始偏移 | 名称 | Hook 原地址 | 返回地址 | 补丁长度 / 原逻辑区间 |
+| 起始偏移 | 名称 | Hook 原地址 | 返回地址 | 补丁长度 / 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x050DB880` | `CaveDamage` | `0x01A0D474` | `0x01A0D484` | `7B` 补丁（接管 `16B` 原夹值区间） |
+| `0x050DB000` | `CaveKillEchoes` | `0x018FC60B` | `0x018FC613` | `8B`（击杀获得血之回响入口，Moon 符文前倍率缩放） |
+| `0x050DB080` | `CaveAddSoul` | `0x014F3170` | `0x014F317A` | `10B`（`PlayerGameData::AddSoul` 锁定消费与通用倍率缩放） |
+| `0x050DB120` | `CaveItemLot1` | `0x017CF1C0` | `0x017CF1CA` | `10B`（`ItemLotFunc1` 置零空掉落槽权重） |
+| `0x050DB180` | `CaveItemLot2` | `0x017D0240` | `0x017D024A` | `10B`（`ItemLotFunc2` 置零空掉落槽权重） |
+| `0x050DB200` | `CaveSilentCheck` | `0x01A552C3` | `0x01A552CD` | `10B`（`WorldAiSoundMan` 联合校验 `DbgPlayerSilence \|\| SlotFlagStealth`） |
+| `0x050DB280` | `CaveInsightUiSet` | `0x0203A75F` | 原位 `ret` | `7B`（`PlayerGameData::SetInsight` 禁止低于当前值） |
+| `0x050DB300` | `CaveInsightDrain` | `0x018FFB85` | `0x018FFB8D` | `8B`（吸灵视/SpEffect 扣减零化 `ebx`） |
+| `0x050DB380` | `CaveInsightEvent` | `0x017D3068` | `0x017D3070` | `8B`（事件/商店扣减灵视零化 `r15d`） |
+| `0x050DB400` | `CaveInsightDelta2` | `0x018FC565` | `0x018FC56E` | `9B`（负数增量零化 `r15d`） |
+| `0x050DB480` | `CaveInsightDelta3` | `0x018B64F7` | `0x018B64FF` | `8B`（负数增量零化 `ebx`） |
+| `0x050DB500` | `CaveInsightDelta4` | `0x018C2DFF` | `0x018C2E08` | `9B`（负数增量零化 `r14d`） |
+| `0x050DB580` | `CaveInsightDelta5` | `0x01A2637A` | `0x01A26382` | `8B`（内存减数 `[rbp-0x1b4]` 正值零化） |
+| `0x050DB880` | `CaveDamage` | `0x01A0D474` | `0x01A0D484` | `7B` 补丁（接管 `16B` 原夹值区间，使用 `r9`/`r10` 保护 `ecx`/`edx`） |
 | `0x050DB960` | `CaveStamina` | `0x018F78DB` | `0x018F78E1` | `6B` |
 | `0x050DB990` | `CaveConsumables` | `0x014D9544` | `0x014D954A` | `6B` |
-| `0x050DB9C0` | `CaveBloodEchoes` | `0x01900289` | `0x0190029B` | `6B` 补丁（接管 `18B` 原加减逻辑） |
-| `0x050DBA60` | `CaveDropRate` | `0x01576FAA` | `0x01576FB1` | `7B` |
+| `0x050DB9C0` | `CaveBloodEchoes` | `0x01900289` | `0x0190029B` | `6B` 补丁（SpEffect 血之回响增减路径） |
 | `0x050DBA90` | `CaveGameSpeed` | `0x020512A0` | `0x020512AA` | `10B` |
 | `0x050DBAF0` | `CavePlayerSpeed` | `0x01A38430` | `0x01A3843B` | `11B` |
 | `0x050DBB60` | `CaveMoveSpeed` | `0x01A4ACC7` | `0x01A4ACD2` | `11B` |
 | `0x050DBBB0` | `CaveGodIsNoHit` | `0x019048A0` | `0x019048A7` | `7B` |
-| `0x050DBC00` | `CaveGodCanHit` | `0x01A29C40` | `0x01A29C46` | `6B` |
+| `0x050DBC00` | `CaveGodCanHit` | `0x01A29C40` | `0x01A29C46` | `6B`（仅当 `rsi == PlayerIns` 时拒绝受击命中） |
 | `0x050DBC50` | `CaveGodTakeHit` | `0x01A2A600` | `0x01A2A606` | `6B` |
 | `0x050DBCA0` | `CaveGodCdmNoHit` | `0x01A583F0` | `0x01A583F6` | `6B` |
 | `0x050DBCF0` | `CavePlayerNoDamage` | `0x01904930` | `0x01904937` | `7B` |
@@ -158,14 +178,14 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 2. **命中检测并不只看 `cdm + 0x200`**：血源的受击判定链路在进入 `ApplyHit` 之前分布在多个关键入口：
    - **远程投射物/子弹命中**：`0x0159ED88` 直接调用虚函数 `[ChrIns + 0x4A8]`（对玩家即为 `PlayerIns::IsNoHit` @ `0x019048A0`），返回 `1` 时直接 `xor eax, eax` 让子弹穿透。
    - **抓取/投技命中**：`0x01A60A28`、`0x013D51DD`、`0x01A35BCA` 同样调用 `[ChrIns + 0x4A8]`。
-   - **近战武器盒重叠检测**：`0x018B8009` 与 `0x019ED31A` 先调用 `CanAttackHitTarget`（`0x01A29C40`，参数 `rdi = ChrDamageModule*`），若返回 `0` 则直接跳转到跳过分支，连击中火花和武器顿帧都不触发。
-   - **直接受击分发接收**：`ChrDamageModule::TakeHit`（`0x01A2A600`，参数 `rdi = ChrDamageModule*`，`[rdi + 8] = Target ChrIns*`）统一调用 `ApplyHit`（`0x01A2A770`）及攻击者回调（`0x01FE9B80`）。
+   - **近战武器盒重叠检测**：`0x018B8009` 与 `0x019ED31A` 先调用 `CanAttackHitTarget`（`0x01A29C40`，第 1 参数 `rdi` 为**攻击者** `ChrDamageModule*`，第 2 参数 `rsi` 为**受击目标** `ChrIns*`），若返回 `0` 则直接跳过命中，连击中火花和武器顿帧都不触发。注意：若误判断 `[rdi + 8] == PlayerIns` 会把玩家对敌人的主动攻击全部拦截，必须检查 **`rsi == PlayerIns`**！
+   - **直接受击分发接收**：`ChrDamageModule::TakeHit`（`0x01A2A600`，参数 `rdi = 受击者 ChrDamageModule*`，`[rdi + 8] = Target ChrIns*`）统一调用 `ApplyHit`（`0x01A2A770`）及攻击者回调（`0x01FE9B80`）。
    - **模块无敌查询**：`ChrDataModule::IsNoHit`（`0x01A583F0`，`[rdi + 8] = ChrIns*`）。
 
 #### 最终方案（严格限定仅作用于 `PlayerIns`）
-通过统一辅助生成器 `CodeCaveAssembler.BuildPlayerCheckReturnCave` 生成 4 个独立分支，判断 `SlotFlagGodMode != 0` 且当前对象等于 `[WorldChrManImp] + 0x60`（`PlayerIns`）时直接返回：
+通过统一辅助生成器 `CodeCaveAssembler.BuildPlayerCheckReturnCave` 生成 4 个独立分支，判断 `SlotFlagGodMode != 0` 且受击对象等于 `[WorldChrManImp] + 0x60`（`PlayerIns`）时直接返回：
 - `0x019048A0`（`PlayerIns::IsNoHit`：`48 8B 4F 18 8A 51 20`）：匹配 `rdi == PlayerIns` 时 `mov al, 1; ret`；
-- `0x01A29C40`（`CanAttackHitTarget`：`55 48 89 E5 41 57`）：匹配 `[rdi + 8] == PlayerIns` 时 `xor eax, eax; ret`；
+- `0x01A29C40`（`CanAttackHitTarget`：`55 48 89 E5 41 57`）：匹配 **`rsi == PlayerIns`**（`matchRsi: true`）时 `xor eax, eax; ret`，仅拒绝敌人攻击命中玩家，完全保留玩家自身对敌人的攻击判定；
 - `0x01A2A600`（`ChrDamageModule::TakeHit`：`55 48 89 E5 41 57`）：匹配 `[rdi + 8] == PlayerIns` 时 `xor eax, eax; ret`；
 - `0x01A583F0`（`ChrDataModule::IsNoHit`：`55 48 89 E5 B0 01`）：匹配 `[rdi + 8] == PlayerIns` 时 `mov al, 1; ret`；
 - 同时保留 `EnsurePlayerNoHitFlag` 对 `cdm + 0x200` 位 `0x08` 做兜底同步（卸载时清零）。
@@ -199,11 +219,11 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
   0x01a0d484: mov dword ptr [rdi + 8], esi    ; 写回新 HP
   ```
 - **洞内逻辑（`CaveDamage @ 0x050DB880`）**：
-  1. 先计算常规钳制 `[0, MaxHP]`，再沿 `[WorldChrManImp] -> +0x60 -> +0x3B0 -> +0x20` 找到玩家 `ChrDataModule`，并与 `lea rcx, [rdi - 0xF0]` 比较：
+  1. 先计算常规钳制 `[0, MaxHP]`，再沿 `[WorldChrManImp] -> +0x60 -> +0x3B0 -> +0x20` 找到玩家 `ChrDataModule` 放入 `r9`（严格保护 `SetHp` 参数寄存器 `edx`/`ecx`，不破坏后续虚血初始化分支 `0x01A0D49B: test edx, edx`），并与 `lea r10, [rdi - 0xF0]` 比较：
   2. **玩家分支**：若 `SlotFlagInfHealth != 0`，令 `esi = eax`（满血）。
   3. **敌人分支**：先检查 `esi < r8d`（确认是在扣血而非回血）：
      - 若 `SlotFlagOneHitKill != 0`，`xor esi, esi`（直接归零击杀）；
-     - 否则若 `SlotFlagDamageMult != 0`，计算 `delta = (r8d - esi) * [SlotValDamageMult]`（期间压栈保存/恢复 `xmm0`），再用 `r8d - delta` 算出新 HP，并用 `jae` 防无符号下溢直接钳制到 `0`。
+     - 否则若 `SlotFlagDamageMult != 0`，以 `r10d = r8d - esi` 计算原始伤害并用 `cvttss2si r10d, xmm0`（注意 `REX.R=0x44` 而非 `0x41`）乘以 `[SlotValDamageMult]`（期间压栈保存/恢复 `xmm0`），再用 `r8d - r10d` 算出新 HP，并用 `jae` 防无符号下溢直接钳制到 `0`。
 
 ---
 
@@ -221,11 +241,11 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 | :--- | :--- | :--- | :--- |
 | **无限子弹 (`InfBullets`)** | `0x0553E88C`、`0x0553E88D` | `0` / `0` | 分别开启不消耗弹药与不消耗秘法数量调试标志，同时覆盖火枪与猎人工具。 |
 | **物品不减 (`InfItems`)** | `0x014D9544` (`6B`) | `add r12d, r14d; cmp r12d, eax` | 当变化量 `r14d < 0`（消耗物品，触发 `test r14d, r14d; js`）时跳过加法，保留原数量。 |
-| **虚血不衰减 (`NoRallyDecay`)** | `0x05127B0C` (`16B`)<br>`0x05552D74` (`2B`) | 衰减系数浮点表 & 状态开关 `00 00` | 清零受击虚血（Rally）窗口期内的随时间衰减系数与开关。 |
+| **虚血不衰减 & 回满清除 (`NoRallyDecay` & `HealNow`)** | `0x05127B0C` (**仅 `4B`**)<br>`0x05552D74` (`2B`) | 衰减系数 `0.25f` (`00 00 80 3E`) & 状态开关 `00 00` | 仅将 `0x05127B0C` 的 `0.25f` 改为 `0.0f`；**不能**连带覆写邻近常量 `0x05127B10 (3.0f)`、`0x05127B14 (1.0f)`、`0x05127B18 (0.6f)`，否则 `0x01505C5A`（`1.0f - [0x05127B14]`）算错会导致虚血溢出。`RestoreHealthAndStamina` 会同步清零 `cdm + 0x108/0x10C/0x118/0x120/0x148` 五个虚血字段。 |
 | **死亡不掉回响 (`KeepEchoesOnDeath`)** | `0x013D2BD6` (`11B`) | `mov dword ptr [r13 + 0x94], 0` | 使用等效 `11B` 多字节 `NOP` 填充覆盖清零指令，死亡时不再清空身上持有的血之回响。 |
-| **100% 掉宝率 (`MaxDropRate`)** | `0x01576FAA` (`7B`) | `add eax, 0x64; vcvtsi2ss xmm0, xmm0, eax` | 跳过正常发现力加法，在计算掉落率前直接 `mov eax, 100000; vcvtsi2ss xmm0, xmm0, eax`。 |
-| **无限回响 & 回响倍率** | `0x01900289` (`18B`) | `add esi, ebx; js ...; cmp esi, 999999999 ...` | 在 `CaveBloodEchoes`（`0x050DB9C0`）中根据变化量 `ebx` 符号分流：消费（`ebx < 0`）且开无限回响时保持 `ecx = eax`；获取（`ebx >= 0`）且开倍率时将 `ebx` 乘以 `[SlotValEchoesMult]`，安全钳制至 `[0, 999_999_999]`。 |
-| **锁定灵视 (`FreezeInsight`)** | 轮询 `PgdInsight` (`+0x84`) | — | 开启时记录当前灵视下限 `_frozenInsightFloor`；每 350ms 检测到减少（消费或被吸脑怪吸走）立即恢复至下限，获得更多灵视时自动更新下限。 |
+| **100% 掉宝率 (`MaxDropRate`)** | `0x017CF1C0` (`10B`)<br>`0x017D0240` (`10B`) | `lea rax, [rdi+r14*8+8]; mov [rdi+r14*8+8], ecx` | 旧 `0x01576FAA` 实际位于角色属性/抗性函数 `0x01576DF0`。真实 `ItemLotParam` 抽奖表构造位于 `ItemLotFunc1` 与 `ItemLotFunc2`；当槽位条目为“无掉落”（`category ebx < 0` 或 `itemId esi <= 0`）时将权重 `ecx` 置 `0`，在保留事件旗标条件逻辑下确保 100% 从有效道具中选择。 |
+| **锁定回响 & 回响倍率 (`InfBloodEchoes` & `EchoesMult`)** | `0x01900289` (`18B`)<br>`0x014F3170` (`10B`)<br>`0x018FC60B` (`8B`) | `SpEffect` 增量 / `PGD::AddSoul` / 击杀 `KillEchoes` | `0x01900289` 仅处理部分特殊效果增量；完整覆盖商店/人偶/捏魂通用入口 `PGD::AddSoul`（消费时置 `esi=0`，获取时按倍率缩放并钳制）及击杀入口 `0x018FC60B`（先放大 `esi` 并钳制 `500,000,000` 再经 Moon 符文加算，保留 `test cl, cl` 标志位且防止 `int32` 溢出归零）。 |
+| **锁定灵视 (`FreezeInsight`)** | `0x0203A75F`、`0x018FFB85`、`0x017D3068`、`0x018FC565`、`0x018B64F7`、`0x018C2DFF`、`0x01A2637A` | 7 处 `[PGD + 0x84]` 设值与增减点 | 废弃 350ms 轮询（会导致先扣后回的视觉闪烁），直接在所有 7 处引擎设值（`edx < [rdi+0x84]` 跳过写回）、吸灵视（`ebx` 清零）、商店/事件扣减（`r15d`/`[rbp-0x1b4]` 清零）及负数增量注入指令处原子拦截。 |
 
 ---
 
@@ -254,7 +274,7 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 ### 4.7 坐标保存、瞬间转移与撤销瞬移
 
 - **踩坑说明**：仅向 `ChrPhysicsModule + 0x1E0`（`PhysicsPosX`）写入新坐标无法瞬间传送，角色会被 Havok 物理代理（`hkpCharacterProxy`）拉回上一帧位置。
-- **完整传送链（[`WriteTeleportPosition`](src/BloodborneTrainer/Services/BloodborneTrainerService.cs#L875-L891)）**：
+- **完整传送链（[`WriteTeleportPosition`](src/BloodborneTrainer/Services/BloodborneTrainerService.cs)）**：
   1. 构造 16 字节对齐 `vec4`（`X, Y, Z, 1.0f`）；
   2. 解析 `[[phys + 0x218] + 0x38]` 得到 `hkpCharacterProxy*`，若有效则先行写入其 `+0x70` 物理坐标；
   3. 同步写入 `phys + 0x1E0`（当前坐标 `PhysicsPosX`）和 `phys + 0x1F0`（上一帧坐标 `PhysicsPrevPosX`，防止插值回弹）；
@@ -267,11 +287,20 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 
 ---
 
+### 4.8 隐身模式（`Stealth`）与无声移动（`Silent`）
+
+- **底层机制分离**：
+  - `DbgPlayerHide`（`0x0553E88E`）在 `AiSearch_12A52B0`（`0x012A5A11`）中仅屏蔽敌人的**视觉**感知；敌人依然会通过 `WorldAiSoundMan`（声音传播系统）听见玩家的奔跑、翻滚等脚步噪音并转向/警戒。
+  - `DbgPlayerSilence`（`0x0553E88F`）在 `0x01A552C3`（`lea rax, [DbgPlayerSilence]; cmp byte ptr [rax], 0`）中仅门控 `WorldAiSoundMan` 的 AI 听觉事件派发；玩家客户端自身的脚步声效由动作/Havok TAE 音频事件独立播放，因此开启无声移动时“自己仍能听见脚步声，但敌人完全听不见”。
+- **联动 Hook（`CaveSilentCheck @ 0x050DB200`）**：Hook `0x01A552C3`（`10B`）联合判断 `DbgPlayerSilence != 0 || SlotFlagStealth != 0` 并精确保留 `ZF` 供下游 `0x01A552D7: jne 0x1a5536f` 使用，确保开启隐身模式时同时免疫敌人视觉与听觉察觉。
+
+---
+
 ## 5. 安全卸载与并发防崩溃流程
 
-当修改器关闭或调用 [`RestoreAllAndReset`](src/BloodborneTrainer/Services/BloodborneTrainerService.cs#L893-L919) 时，为防止游戏工作线程正好位于 Code Cave 内执行或正使用旧指令时卸载发生崩溃，采用固定安全顺序：
+当修改器关闭或调用 [`RestoreAllAndReset`](src/BloodborneTrainer/Services/BloodborneTrainerService.cs) 时，为防止游戏工作线程正好位于 Code Cave 内执行或正使用旧指令时卸载发生崩溃，采用固定安全顺序：
 1. 若处于游戏中且开启了 `GodModeNoHit`，先清除 `ChrDataModule + 0x200` 的 `0x08` 位；
-2. 将 `SlotFlagInfHealth`、`SlotFlagGodMode` 置 `0`，并将 `SlotValGameSpeed`、`SlotValPlayerSpeed`、`SlotVecMoveSpeed` 的 X/Z 系数恢复为 `1.0f`；
+2. 将所有共享开关槽（`SlotFlagInfHealth`、`SlotFlagOneHitKill`、`SlotFlagDamageMult`、`SlotFlagInfEchoes`、`SlotFlagEchoesMult`、`SlotFlagGodMode`、`SlotFlagMaxDrop`、`SlotFlagFreezeInsight`、`SlotFlagStealth`）置 `0`，并将各倍率恢复为 `1.0f`；
 3. 调用 `Thread.Sleep(20)` 等待游戏各线程在途执行流自然退出 Cave（关闭速度功能本身也会先等 `20ms` 再还原跳转）；
 4. 遍历 `_activeOriginalBytes`，逐一通过 `WriteCodeBytes`（`PAGE_EXECUTE_READWRITE` 临时保护 + 恢复原权限 + `FlushInstructionCache`）还原所有已安装的原代码字节并清空记录。
 

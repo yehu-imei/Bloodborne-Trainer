@@ -38,6 +38,11 @@ public static class BloodborneAddresses
     // ChrDataModule Offsets
     public const int CdmHp = 0xF8;
     public const int CdmMaxHp = 0xFC;
+    public const int CdmRallyTotal = 0x108;
+    public const int CdmRallyBase = 0x10C;
+    public const int CdmRallyTimer = 0x118;
+    public const int CdmRallyPending = 0x120;
+    public const int CdmRallyRatio = 0x148;
     public const int CdmStamina = 0x134;
     public const int CdmMaxStamina = 0x138;
     public const int CdmStatusFlags = 0x200; // bit 0x08 = NoHit (unhittable)
@@ -58,10 +63,10 @@ public static class BloodborneAddresses
     public const ulong DbgAllNoAttack = 0x0553E893UL;
     public const ulong DbgAllNoUpdateAi = 0x0553E895UL;
 
-    // Rally / Regain Decay Static Data Patches
+    // Rally / Regain Decay Static Data Patch (4 bytes only: decay rate 0.25f -> 0.0f)
     public const ulong NoRallyPatch1Offset = 0x05127B0CUL;
-    public static readonly byte[] NoRallyOrig1 = { 0x00, 0x00, 0x80, 0x3E, 0x00, 0x00, 0x40, 0x40, 0x00, 0x00, 0x80, 0x3F, 0x9A, 0x99, 0x19, 0x3F };
-    public static readonly byte[] NoRallyMod1  = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x41 };
+    public static readonly byte[] NoRallyOrig1 = { 0x00, 0x00, 0x80, 0x3E };
+    public static readonly byte[] NoRallyMod1  = { 0x00, 0x00, 0x00, 0x00 };
 
     public const ulong NoRallyPatch2Offset = 0x05552D74UL;
     public static readonly byte[] NoRallyOrig2 = { 0x00, 0x00 };
@@ -89,9 +94,53 @@ public static class BloodborneAddresses
     public const ulong BloodEchoesReturnOffset = 0x0190029BUL;
     public static readonly byte[] BloodEchoesHookOrig = { 0x01, 0xDE, 0x78, 0x0E, 0x81, 0xFE };
 
-    public const ulong DropRateHookOffset = 0x01576FAAUL;
-    public const ulong DropRateReturnOffset = 0x01576FB1UL;
-    public static readonly byte[] DropRateHookOrig = { 0x83, 0xC0, 0x64, 0xC5, 0xFA, 0x2A, 0xC0 };
+    public const ulong AddSoulHookOffset = 0x014F3170UL;
+    public const ulong AddSoulReturnOffset = 0x014F317AUL;
+    public const ulong AddSoulOverflowReturnOffset = 0x014F318AUL;
+    public static readonly byte[] AddSoulHookOrig = { 0x8B, 0x8F, 0x94, 0x00, 0x00, 0x00, 0x31, 0xC0, 0x01, 0xCE };
+
+    public const ulong KillEchoesHookOffset = 0x018FC60BUL;
+    public const ulong KillEchoesReturnOffset = 0x018FC613UL;
+    public static readonly byte[] KillEchoesHookOrig = { 0x41, 0x89, 0xF6, 0x48, 0x89, 0xFB, 0x84, 0xC9 };
+
+    public const ulong ItemLot1HookOffset = 0x017CF1C0UL;
+    public const ulong ItemLot1ReturnOffset = 0x017CF1CAUL;
+    public static readonly byte[] ItemLot1HookOrig = { 0x4A, 0x8D, 0x44, 0xF7, 0x08, 0x42, 0x89, 0x4C, 0xF7, 0x08 };
+
+    public const ulong ItemLot2HookOffset = 0x017D0240UL;
+    public const ulong ItemLot2ReturnOffset = 0x017D024AUL;
+    public static readonly byte[] ItemLot2HookOrig = { 0x4A, 0x8D, 0x44, 0xF7, 0x08, 0x42, 0x89, 0x4C, 0xF7, 0x08 };
+
+    public const ulong SilentCheckHookOffset = 0x01A552C3UL;
+    public const ulong SilentCheckReturnOffset = 0x01A552CDUL;
+    public static readonly byte[] SilentCheckHookOrig = { 0x48, 0x8D, 0x05, 0xC5, 0x95, 0xAE, 0x03, 0x80, 0x38, 0x00 };
+
+    public const ulong InsightUiSetHookOffset = 0x0203A75FUL;
+    public static readonly byte[] InsightUiSetHookOrig = { 0x89, 0x97, 0x84, 0x00, 0x00, 0x00, 0xC3 };
+
+    public const ulong InsightDrainHookOffset = 0x018FFB85UL;
+    public const ulong InsightDrainReturnOffset = 0x018FFB8DUL;
+    public static readonly byte[] InsightDrainHookOrig = { 0x8B, 0x90, 0x84, 0x00, 0x00, 0x00, 0x31, 0xC9 };
+
+    public const ulong InsightEventHookOffset = 0x017D3068UL;
+    public const ulong InsightEventReturnOffset = 0x017D3070UL;
+    public static readonly byte[] InsightEventHookOrig = { 0x8B, 0x88, 0x84, 0x00, 0x00, 0x00, 0x31, 0xD2 };
+
+    public const ulong InsightDelta2HookOffset = 0x018FC565UL;
+    public const ulong InsightDelta2ReturnOffset = 0x018FC56EUL;
+    public static readonly byte[] InsightDelta2HookOrig = { 0x31, 0xC9, 0x44, 0x03, 0xB8, 0x84, 0x00, 0x00, 0x00 };
+
+    public const ulong InsightDelta3HookOffset = 0x018B64F7UL;
+    public const ulong InsightDelta3ReturnOffset = 0x018B64FFUL;
+    public static readonly byte[] InsightDelta3HookOrig = { 0x31, 0xC9, 0x03, 0x98, 0x84, 0x00, 0x00, 0x00 };
+
+    public const ulong InsightDelta4HookOffset = 0x018C2DFFUL;
+    public const ulong InsightDelta4ReturnOffset = 0x018C2E08UL;
+    public static readonly byte[] InsightDelta4HookOrig = { 0x31, 0xC9, 0x44, 0x03, 0xB0, 0x84, 0x00, 0x00, 0x00 };
+
+    public const ulong InsightDelta5HookOffset = 0x01A2637AUL;
+    public const ulong InsightDelta5ReturnOffset = 0x01A26382UL;
+    public static readonly byte[] InsightDelta5HookOrig = { 0x8B, 0x90, 0x84, 0x00, 0x00, 0x00, 0x31, 0xC9 };
 
     // StepInfo.deltaTime root hook (0x020512A0: push rbp; mov rbp,rsp; push r14; push rbx; mov rbx,rsi)
     public const ulong GameSpeedHookOffset = 0x020512A0UL;
@@ -140,9 +189,9 @@ public static class BloodborneAddresses
     public const ulong PlayerNoDamageReturnOffset = 0x01904937UL;
     public static readonly byte[] PlayerNoDamageHookOrig = { 0x48, 0x8B, 0x4F, 0x18, 0x8A, 0x51, 0x20 };
 
-    // Dedicated Cave & Shared State Slots (inside zero-filled ELF gap 0x050DB800..0x050DBFFF)
-    public const ulong CaveBaseOffset = 0x050DB800UL;
-    public const int CaveTotalSize = 0x700;
+    // Dedicated Cave & Shared State Slots (inside zero-filled ELF gap 0x050DB000..0x050DBFFF)
+    public const ulong CaveBaseOffset = 0x050DB000UL;
+    public const int CaveTotalSize = 0x1000;
 
     public const ulong SlotFlagInfHealth = 0x050DB800UL;
     public const ulong SlotFlagOneHitKill = 0x050DB801UL;
@@ -150,11 +199,27 @@ public static class BloodborneAddresses
     public const ulong SlotFlagInfEchoes = 0x050DB803UL;
     public const ulong SlotFlagEchoesMult = 0x050DB804UL;
     public const ulong SlotFlagGodMode = 0x050DB805UL;
+    public const ulong SlotFlagMaxDrop = 0x050DB806UL;
+    public const ulong SlotFlagFreezeInsight = 0x050DB807UL;
     public const ulong SlotValDamageMult = 0x050DB808UL;
     public const ulong SlotValEchoesMult = 0x050DB80CUL;
     public const ulong SlotValGameSpeed = 0x050DB810UL;
     public const ulong SlotValPlayerSpeed = 0x050DB814UL;
+    public const ulong SlotFlagStealth = 0x050DB818UL;
     public const ulong SlotVecMoveSpeed = 0x050DB820UL; // 16-byte aligned [mult, 1.0f, mult, 1.0f]
+
+    public const ulong CaveKillEchoesOffset = 0x050DB000UL;
+    public const ulong CaveAddSoulOffset = 0x050DB080UL;
+    public const ulong CaveItemLot1Offset = 0x050DB120UL;
+    public const ulong CaveItemLot2Offset = 0x050DB180UL;
+    public const ulong CaveSilentCheckOffset = 0x050DB200UL;
+    public const ulong CaveInsightUiSetOffset = 0x050DB280UL;
+    public const ulong CaveInsightDrainOffset = 0x050DB300UL;
+    public const ulong CaveInsightEventOffset = 0x050DB380UL;
+    public const ulong CaveInsightDelta2Offset = 0x050DB400UL;
+    public const ulong CaveInsightDelta3Offset = 0x050DB480UL;
+    public const ulong CaveInsightDelta4Offset = 0x050DB500UL;
+    public const ulong CaveInsightDelta5Offset = 0x050DB580UL;
 
     public const ulong CaveDamageOffset = 0x050DB880UL;
     public const ulong CaveStaminaOffset = 0x050DB960UL;

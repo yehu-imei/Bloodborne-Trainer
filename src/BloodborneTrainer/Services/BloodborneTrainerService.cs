@@ -33,7 +33,6 @@ public sealed class BloodborneTrainerService : IDisposable
 
     private (float X, float Y, float Z)? _savedPosition;
     private (float X, float Y, float Z)? _undoPosition;
-    private int? _frozenInsightFloor;
 
     public bool InfiniteHealth { get; private set; }
     public bool GodModeNoHit { get; private set; }
@@ -104,10 +103,11 @@ public sealed class BloodborneTrainerService : IDisposable
         if (PlayerSpeedEnabled) ApplyPlayerSpeed(true);
         if (MoveSpeedEnabled) ApplyMoveSpeed(true);
         if (GameSpeedEnabled) ApplyGameSpeed(true);
-        if (Stealth) WriteDebugFlag(BloodborneAddresses.DbgPlayerHide, true);
-        if (Silent) WriteDebugFlag(BloodborneAddresses.DbgPlayerSilence, true);
+        if (Stealth) ApplyStealth(true);
+        if (Silent) ApplySilent(true);
         if (NoEnemyAttack) WriteDebugFlag(BloodborneAddresses.DbgAllNoAttack, true);
         if (FreezeEnemyAi) WriteDebugFlag(BloodborneAddresses.DbgAllNoUpdateAi, true);
+        if (FreezeInsight) ApplyFreezeInsight(true);
     }
 
     public PlayerTelemetry PollTelemetry()
@@ -141,16 +141,6 @@ public sealed class BloodborneTrainerService : IDisposable
         int level = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdLevel) ?? 0;
         int echoes = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdBloodEchoes) ?? 0;
         int insight = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdInsight) ?? 0;
-
-        if (FreezeInsight && _frozenInsightFloor.HasValue && insight < _frozenInsightFloor.Value && insight >= 0)
-        {
-            _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdInsight, _frozenInsightFloor.Value);
-            insight = _frozenInsightFloor.Value;
-        }
-        else if (FreezeInsight && insight > (_frozenInsightFloor ?? 0))
-        {
-            _frozenInsightFloor = insight;
-        }
 
         int hp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmHp) ?? 0;
         int maxHp = _mem.ReadInt32(cdm + (ulong)BloodborneAddresses.CdmMaxHp) ?? 0;
@@ -337,7 +327,8 @@ public sealed class BloodborneTrainerService : IDisposable
             BloodborneAddresses.SlotFlagGodMode,
             directChrIns: false,
             returnByte: 0,
-            enable: enabled);
+            enable: enabled,
+            matchRsi: true);
         ok &= ApplyPlayerCheckHook(
             BloodborneAddresses.GodTakeHitHookOffset,
             BloodborneAddresses.GodTakeHitReturnOffset,
@@ -372,7 +363,24 @@ public sealed class BloodborneTrainerService : IDisposable
         ulong slotFlagOffset,
         bool directChrIns,
         byte returnByte,
-        bool enable)
+        bool enable,
+        bool matchRsi = false)
+    {
+        return ApplyCaveHook(
+            hookOffset,
+            origBytes,
+            caveOffset,
+            enable,
+            gBase => CodeCaveAssembler.BuildPlayerCheckReturnCave(
+                gBase, caveOffset, slotFlagOffset, directChrIns, returnByte, origBytes, returnOffset, matchRsi));
+    }
+
+    private bool ApplyCaveHook(
+        ulong hookOffset,
+        byte[] origBytes,
+        ulong caveOffset,
+        bool enable,
+        Func<ulong, byte[]> buildCave)
     {
         if (!EnsureCaveMemory())
             return false;
@@ -380,8 +388,7 @@ public sealed class BloodborneTrainerService : IDisposable
         ulong gBase = _mem.GuestBase;
         if (enable)
         {
-            byte[] cave = CodeCaveAssembler.BuildPlayerCheckReturnCave(
-                gBase, caveOffset, slotFlagOffset, directChrIns, returnByte, origBytes, returnOffset);
+            byte[] cave = buildCave(gBase);
             if (!_mem.WriteCodeBytes(gBase + caveOffset, cave))
                 return false;
         }
@@ -548,19 +555,26 @@ public sealed class BloodborneTrainerService : IDisposable
             return false;
 
         ulong gBase = _mem.GuestBase;
-        if (enabled)
-        {
-            byte[] cave = CodeCaveAssembler.BuildDropRateCave(gBase);
-            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveDropRateOffset, cave))
-                return false;
-        }
+        if (!_mem.WriteByte(gBase + BloodborneAddresses.SlotFlagMaxDrop, enabled ? (byte)1 : (byte)0))
+            return false;
 
-        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
-            gBase + BloodborneAddresses.DropRateHookOffset,
-            gBase + BloodborneAddresses.CaveDropRateOffset,
-            BloodborneAddresses.DropRateHookOrig.Length);
+        bool ok1 = ApplyCaveHook(
+            BloodborneAddresses.ItemLot1HookOffset,
+            BloodborneAddresses.ItemLot1HookOrig,
+            BloodborneAddresses.CaveItemLot1Offset,
+            enabled,
+            b => CodeCaveAssembler.BuildItemLotDropCave(
+                b, BloodborneAddresses.CaveItemLot1Offset, BloodborneAddresses.ItemLot1ReturnOffset, BloodborneAddresses.ItemLot1HookOrig));
 
-        return ApplyCodePatch(BloodborneAddresses.DropRateHookOffset, BloodborneAddresses.DropRateHookOrig, jump, enabled);
+        bool ok2 = ApplyCaveHook(
+            BloodborneAddresses.ItemLot2HookOffset,
+            BloodborneAddresses.ItemLot2HookOrig,
+            BloodborneAddresses.CaveItemLot2Offset,
+            enabled,
+            b => CodeCaveAssembler.BuildItemLotDropCave(
+                b, BloodborneAddresses.CaveItemLot2Offset, BloodborneAddresses.ItemLot2ReturnOffset, BloodborneAddresses.ItemLot2HookOrig));
+
+        return ok1 && ok2;
     }
 
     public bool SetInfBloodEchoes(bool enabled)
@@ -586,20 +600,29 @@ public sealed class BloodborneTrainerService : IDisposable
         _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagEchoesMult, EchoesMultiplierEnabled ? (byte)1 : (byte)0);
         _mem.WriteFloat(gBase + BloodborneAddresses.SlotValEchoesMult, EchoesMultiplier);
 
-        bool needHook = InfBloodEchoes || EchoesMultiplierEnabled;
-        if (needHook)
-        {
-            byte[] cave = CodeCaveAssembler.BuildBloodEchoesCave(gBase);
-            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveBloodEchoesOffset, cave))
-                return false;
-        }
+        bool needEchoHooks = InfBloodEchoes || EchoesMultiplierEnabled;
+        bool okLegacy = ApplyCaveHook(
+            BloodborneAddresses.BloodEchoesHookOffset,
+            BloodborneAddresses.BloodEchoesHookOrig,
+            BloodborneAddresses.CaveBloodEchoesOffset,
+            needEchoHooks,
+            CodeCaveAssembler.BuildBloodEchoesCave);
 
-        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
-            gBase + BloodborneAddresses.BloodEchoesHookOffset,
-            gBase + BloodborneAddresses.CaveBloodEchoesOffset,
-            BloodborneAddresses.BloodEchoesHookOrig.Length);
+        bool okAddSoul = ApplyCaveHook(
+            BloodborneAddresses.AddSoulHookOffset,
+            BloodborneAddresses.AddSoulHookOrig,
+            BloodborneAddresses.CaveAddSoulOffset,
+            needEchoHooks,
+            CodeCaveAssembler.BuildAddSoulCave);
 
-        return ApplyCodePatch(BloodborneAddresses.BloodEchoesHookOffset, BloodborneAddresses.BloodEchoesHookOrig, jump, needHook);
+        bool okKillEchoes = ApplyCaveHook(
+            BloodborneAddresses.KillEchoesHookOffset,
+            BloodborneAddresses.KillEchoesHookOrig,
+            BloodborneAddresses.CaveKillEchoesOffset,
+            EchoesMultiplierEnabled,
+            CodeCaveAssembler.BuildKillEchoesCave);
+
+        return okLegacy && okAddSoul && okKillEchoes;
     }
 
     public bool SetPlayerSpeed(bool enabled, float mult)
@@ -714,26 +737,135 @@ public sealed class BloodborneTrainerService : IDisposable
         return ApplyCodePatch(BloodborneAddresses.GameSpeedHookOffset, BloodborneAddresses.GameSpeedHookOrig, jump, enabled);
     }
 
-    public bool SetStealth(bool enabled) { Stealth = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgPlayerHide, enabled); }
-    public bool SetSilent(bool enabled) { Silent = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgPlayerSilence, enabled); }
+    public bool SetStealth(bool enabled)
+    {
+        Stealth = enabled;
+        return !_mem.IsAttached || ApplyStealth(enabled);
+    }
+
+    private bool ApplyStealth(bool enabled)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        bool okHide = WriteDebugFlag(BloodborneAddresses.DbgPlayerHide, enabled);
+        bool okSlot = _mem.WriteByte(_mem.GuestBase + BloodborneAddresses.SlotFlagStealth, enabled ? (byte)1 : (byte)0);
+        bool okSilentHook = ApplySilentPerceptionHook();
+        return okHide && okSlot && okSilentHook;
+    }
+
+    public bool SetSilent(bool enabled)
+    {
+        Silent = enabled;
+        return !_mem.IsAttached || ApplySilent(enabled);
+    }
+
+    private bool ApplySilent(bool enabled)
+    {
+        bool okFlag = WriteDebugFlag(BloodborneAddresses.DbgPlayerSilence, enabled);
+        bool okHook = ApplySilentPerceptionHook();
+        return okFlag && okHook;
+    }
+
+    private bool ApplySilentPerceptionHook()
+    {
+        return ApplyCaveHook(
+            BloodborneAddresses.SilentCheckHookOffset,
+            BloodborneAddresses.SilentCheckHookOrig,
+            BloodborneAddresses.CaveSilentCheckOffset,
+            Stealth || Silent,
+            CodeCaveAssembler.BuildSilentCheckCave);
+    }
+
     public bool SetNoEnemyAttack(bool enabled) { NoEnemyAttack = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgAllNoAttack, enabled); }
     public bool SetFreezeEnemyAi(bool enabled) { FreezeEnemyAi = enabled; return !_mem.IsAttached || WriteDebugFlag(BloodborneAddresses.DbgAllNoUpdateAi, enabled); }
 
     public bool SetFreezeInsight(bool enabled)
     {
         FreezeInsight = enabled;
-        if (!enabled)
-        {
-            _frozenInsightFloor = null;
-            return true;
-        }
-        if (_mem.IsAttached)
-        {
-            ulong pgd = GetPgd();
-            if (pgd > 0x10000)
-                _frozenInsightFloor = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdInsight);
-        }
-        return true;
+        return !_mem.IsAttached || ApplyFreezeInsight(enabled);
+    }
+
+    private bool ApplyFreezeInsight(bool enabled)
+    {
+        if (!EnsureCaveMemory())
+            return false;
+
+        if (!_mem.WriteByte(_mem.GuestBase + BloodborneAddresses.SlotFlagFreezeInsight, enabled ? (byte)1 : (byte)0))
+            return false;
+
+        bool ok = ApplyCaveHook(
+            BloodborneAddresses.InsightUiSetHookOffset,
+            BloodborneAddresses.InsightUiSetHookOrig,
+            BloodborneAddresses.CaveInsightUiSetOffset,
+            enabled,
+            CodeCaveAssembler.BuildInsightUiSetCave);
+
+        ok &= ApplyInsightDeltaHook(
+            BloodborneAddresses.InsightDrainHookOffset,
+            BloodborneAddresses.InsightDrainReturnOffset,
+            BloodborneAddresses.InsightDrainHookOrig,
+            BloodborneAddresses.CaveInsightDrainOffset,
+            CodeCaveAssembler.InsightDeltaOp.SubPositiveEbx,
+            enabled);
+
+        ok &= ApplyInsightDeltaHook(
+            BloodborneAddresses.InsightEventHookOffset,
+            BloodborneAddresses.InsightEventReturnOffset,
+            BloodborneAddresses.InsightEventHookOrig,
+            BloodborneAddresses.CaveInsightEventOffset,
+            CodeCaveAssembler.InsightDeltaOp.SubPositiveR15d,
+            enabled);
+
+        ok &= ApplyInsightDeltaHook(
+            BloodborneAddresses.InsightDelta2HookOffset,
+            BloodborneAddresses.InsightDelta2ReturnOffset,
+            BloodborneAddresses.InsightDelta2HookOrig,
+            BloodborneAddresses.CaveInsightDelta2Offset,
+            CodeCaveAssembler.InsightDeltaOp.AddNegativeR15d,
+            enabled);
+
+        ok &= ApplyInsightDeltaHook(
+            BloodborneAddresses.InsightDelta3HookOffset,
+            BloodborneAddresses.InsightDelta3ReturnOffset,
+            BloodborneAddresses.InsightDelta3HookOrig,
+            BloodborneAddresses.CaveInsightDelta3Offset,
+            CodeCaveAssembler.InsightDeltaOp.AddNegativeEbx,
+            enabled);
+
+        ok &= ApplyInsightDeltaHook(
+            BloodborneAddresses.InsightDelta4HookOffset,
+            BloodborneAddresses.InsightDelta4ReturnOffset,
+            BloodborneAddresses.InsightDelta4HookOrig,
+            BloodborneAddresses.CaveInsightDelta4Offset,
+            CodeCaveAssembler.InsightDeltaOp.AddNegativeR14d,
+            enabled);
+
+        ok &= ApplyInsightDeltaHook(
+            BloodborneAddresses.InsightDelta5HookOffset,
+            BloodborneAddresses.InsightDelta5ReturnOffset,
+            BloodborneAddresses.InsightDelta5HookOrig,
+            BloodborneAddresses.CaveInsightDelta5Offset,
+            CodeCaveAssembler.InsightDeltaOp.SubPositiveRbp1B4,
+            enabled);
+
+        return ok;
+    }
+
+    private bool ApplyInsightDeltaHook(
+        ulong hookOffset,
+        ulong returnOffset,
+        byte[] origBytes,
+        ulong caveOffset,
+        CodeCaveAssembler.InsightDeltaOp op,
+        bool enable)
+    {
+        return ApplyCaveHook(
+            hookOffset,
+            origBytes,
+            caveOffset,
+            enable,
+            b => CodeCaveAssembler.BuildInsightDeltaCave(b, caveOffset, returnOffset, origBytes, op));
     }
 
     // ---------------- One-Shot Actions ----------------
@@ -783,7 +915,6 @@ public sealed class BloodborneTrainerService : IDisposable
         int? cur = _mem.ReadInt32(pgd + (ulong)BloodborneAddresses.PgdInsight);
         if (!cur.HasValue) return false;
         int next = Math.Clamp(cur.Value + delta, 0, 99);
-        if (FreezeInsight) _frozenInsightFloor = next;
         return _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdInsight, next);
     }
 
@@ -833,6 +964,13 @@ public sealed class BloodborneTrainerService : IDisposable
             ok &= _mem.WriteInt32(cdm + (ulong)BloodborneAddresses.CdmStamina, maxStam);
             if (pgd > 0x10000) _mem.WriteInt32(pgd + (ulong)BloodborneAddresses.PgdStamina, maxStam);
         }
+
+        // Clear any pending Rally (orange regain health) to prevent lingering or overflow
+        ok &= _mem.WriteFloat(cdm + (ulong)BloodborneAddresses.CdmRallyTotal, 0.0f);
+        ok &= _mem.WriteFloat(cdm + (ulong)BloodborneAddresses.CdmRallyBase, 0.0f);
+        ok &= _mem.WriteFloat(cdm + (ulong)BloodborneAddresses.CdmRallyTimer, 0.0f);
+        ok &= _mem.WriteFloat(cdm + (ulong)BloodborneAddresses.CdmRallyPending, 0.0f);
+        ok &= _mem.WriteFloat(cdm + (ulong)BloodborneAddresses.CdmRallyRatio, 0.0f);
         return ok;
     }
 
@@ -900,7 +1038,16 @@ public sealed class BloodborneTrainerService : IDisposable
 
             ulong gBase = _mem.GuestBase;
             _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagInfHealth, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagOneHitKill, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagDamageMult, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagInfEchoes, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagEchoesMult, 0);
             _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagGodMode, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagMaxDrop, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagFreezeInsight, 0);
+            _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagStealth, 0);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotValDamageMult, 1.0f);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotValEchoesMult, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotValPlayerSpeed, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed, 1.0f);
