@@ -82,6 +82,10 @@ public static class BloodborneAddresses
     public const ulong DamageReturnOffset = 0x01A0D484UL;
     public static readonly byte[] DamageHookOrig = { 0x85, 0xF6, 0x78, 0x0A, 0x8B, 0x47, 0x0C };
 
+    public const ulong ApplyHitDmgHookOffset = 0x01A2BC9FUL;
+    public const ulong ApplyHitDmgReturnOffset = 0x01A2BCA9UL;
+    public static readonly byte[] ApplyHitDmgHookOrig = { 0xC5, 0xFA, 0x2C, 0xC1, 0x89, 0x81, 0x2C, 0x02, 0x00, 0x00 };
+
     public const ulong StaminaHookOffset = 0x018F78DBUL;
     public const ulong StaminaReturnOffset = 0x018F78E1UL;
     public static readonly byte[] StaminaHookOrig = { 0x8B, 0x80, 0x34, 0x01, 0x00, 0x00 };
@@ -141,6 +145,45 @@ public static class BloodborneAddresses
     public const ulong InsightDelta5HookOffset = 0x01A2637AUL;
     public const ulong InsightDelta5ReturnOffset = 0x01A26382UL;
     public static readonly byte[] InsightDelta5HookOrig = { 0x8B, 0x90, 0x84, 0x00, 0x00, 0x00, 0x31, 0xC9 };
+
+    public const ulong ShopInsHookOffset = 0x01B63C39UL;
+    public const ulong ShopInsReturnOffset = 0x01B63C3FUL;
+    public static readonly byte[] ShopInsHookOrig = { 0x29, 0x81, 0x84, 0x00, 0x00, 0x00 };
+
+    public const ulong BellInsHookOffset = 0x012F8007UL;
+    public const ulong BellInsReturnOffset = 0x012F800FUL;
+    public static readonly byte[] BellInsHookOrig = { 0xFF, 0xC9, 0x89, 0x88, 0x84, 0x00, 0x00, 0x00 };
+
+    public const ulong Drain1InsHookOffset = 0x0131D450UL;
+    public const ulong Drain1InsReturnOffset = 0x0131D458UL;
+    public static readonly byte[] Drain1InsHookOrig = { 0x8B, 0x88, 0x84, 0x00, 0x00, 0x00, 0x29, 0xF1 };
+
+    public const ulong Drain2InsHookOffset = 0x01334E8DUL;
+    public const ulong Drain2InsReturnOffset = 0x01334E95UL;
+    public static readonly byte[] Drain2InsHookOrig = { 0x8B, 0x88, 0x84, 0x00, 0x00, 0x00, 0x29, 0xF1 };
+
+    public const ulong EchoesUiSetHookOffset = 0x0203A738UL;
+    public static readonly byte[] EchoesUiSetHookOrig = { 0x89, 0x87, 0x94, 0x00, 0x00, 0x00, 0xC3 };
+
+    public const ulong ShopEchoHookOffset = 0x01B63BFFUL;
+    public const ulong ShopEchoReturnOffset = 0x01B63C09UL;
+    public static readonly byte[] ShopEchoHookOrig = { 0x8B, 0xB0, 0x94, 0x00, 0x00, 0x00, 0x31, 0xD2, 0x29, 0xCE };
+
+    public const ulong WorkshopEchoHookOffset = 0x0173CDA6UL;
+    public const ulong WorkshopEchoReturnOffset = 0x0173CDB1UL;
+    public static readonly byte[] WorkshopEchoHookOrig = { 0x2B, 0x85, 0xA0, 0xFD, 0xFF, 0xFF, 0xB9, 0x00, 0x00, 0x00, 0x00 };
+
+    public const ulong PctEchoHookOffset = 0x02043162UL;
+    public const ulong PctEchoReturnOffset = 0x0204316AUL;
+    public static readonly byte[] PctEchoHookOrig = { 0x8B, 0x90, 0x94, 0x00, 0x00, 0x00, 0x31, 0xC9 };
+
+    public const ulong Drain1EchoHookOffset = 0x0131D435UL;
+    public const ulong Drain1EchoReturnOffset = 0x0131D43CUL;
+    public static readonly byte[] Drain1EchoHookOrig = { 0x31, 0xFF, 0x29, 0xD1, 0x0F, 0x48, 0xCF };
+
+    public const ulong Drain2EchoHookOffset = 0x01334E72UL;
+    public const ulong Drain2EchoReturnOffset = 0x01334E79UL;
+    public static readonly byte[] Drain2EchoHookOrig = { 0x31, 0xFF, 0x29, 0xD1, 0x0F, 0x48, 0xCF };
 
     // StepInfo.deltaTime root hook (0x020512A0: push rbp; mov rbp,rsp; push r14; push rbx; mov rbx,rsi)
     public const ulong GameSpeedHookOffset = 0x020512A0UL;
@@ -220,12 +263,22 @@ public static class BloodborneAddresses
     public const ulong CaveInsightDelta3Offset = 0x050DB480UL;
     public const ulong CaveInsightDelta4Offset = 0x050DB500UL;
     public const ulong CaveInsightDelta5Offset = 0x050DB580UL;
+    public const ulong CaveApplyHitDmgOffset = 0x050DB5C0UL;
+    public const ulong CaveShopEchoOffset = 0x050DB610UL;
+    public const ulong CaveShopInsOffset = 0x050DB640UL;
+    public const ulong CaveEchoesUiSetOffset = 0x050DB670UL;
+    public const ulong CaveWorkshopEchoOffset = 0x050DB6A0UL;
+    public const ulong CavePctEchoOffset = 0x050DB6E0UL;
+    public const ulong CaveBellInsOffset = 0x050DB710UL;
+    public const ulong CaveDrain1EchoOffset = 0x050DB740UL;
+    public const ulong CaveDrain1InsOffset = 0x050DB770UL;
+    public const ulong CaveDrain2EchoOffset = 0x050DB7A0UL;
+    public const ulong CaveDrain2InsOffset = 0x050DB7D0UL;
 
     public const ulong CaveDamageOffset = 0x050DB880UL;
     public const ulong CaveStaminaOffset = 0x050DB960UL;
     public const ulong CaveConsumablesOffset = 0x050DB990UL;
     public const ulong CaveBloodEchoesOffset = 0x050DB9C0UL;
-    public const ulong CaveDropRateOffset = 0x050DBA60UL;
     public const ulong CaveGameSpeedOffset = 0x050DBA90UL;
     public const ulong CavePlayerSpeedOffset = 0x050DBAF0UL;
     public const ulong CaveMoveSpeedOffset = 0x050DBB60UL;

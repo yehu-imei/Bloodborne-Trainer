@@ -146,7 +146,18 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 | `0x050DB480` | `CaveInsightDelta3` | `0x018B64F7` | `0x018B64FF` | `8B`（负数增量零化 `ebx`） |
 | `0x050DB500` | `CaveInsightDelta4` | `0x018C2DFF` | `0x018C2E08` | `9B`（负数增量零化 `r14d`） |
 | `0x050DB580` | `CaveInsightDelta5` | `0x01A2637A` | `0x01A26382` | `8B`（内存减数 `[rbp-0x1b4]` 正值零化） |
-| `0x050DB880` | `CaveDamage` | `0x01A0D474` | `0x01A0D484` | `7B` 补丁（接管 `16B` 原夹值区间，使用 `r9`/`r10` 保护 `ecx`/`edx`） |
+| `0x050DB5C0` | `CaveApplyHitDmg` | `0x01A2BC9F` | `0x01A2BCA9` | `10B`（`ApplyHit` 命中写 `[rcx+0x22c]` 前缩放伤害并同步伤害显示） |
+| `0x050DB610` | `CaveShopEcho` | `0x01B63BFF` | `0x01B63C09` | `10B`（信使商店购入血之回响消费清零 `ecx`） |
+| `0x050DB640` | `CaveShopIns` | `0x01B63C39` | `0x01B63C3F` | `6B`（灵视商店购入灵视扣减清零 `eax`） |
+| `0x050DB670` | `CaveEchoesUiSet` | `0x0203A738` | 原位 `ret` | `7B`（`PlayerGameData::SetSoul` 禁止低于当前值） |
+| `0x050DB6A0` | `CaveWorkshopEcho` | `0x0173CDA6` | `0x0173CDB1` | `11B`（工坊强化/修理等血之回响扣减跳过减法） |
+| `0x050DB6E0` | `CavePctEcho` | `0x02043162` | `0x0204316A` | `8B`（按比例扣减血之回响清零 `edi`） |
+| `0x050DB710` | `CaveBellIns` | `0x012F8007` | `0x012F800F` | `8B`（摇铃召唤灵视 `dec ecx` 跳过） |
+| `0x050DB740` | `CaveDrain1Echo` | `0x0131D435` | `0x0131D43C` | `7B`（特殊扣除血之回响清零 `edx`） |
+| `0x050DB770` | `CaveDrain1Ins` | `0x0131D450` | `0x0131D458` | `8B`（特殊扣除灵视清零 `esi`） |
+| `0x050DB7A0` | `CaveDrain2Echo` | `0x01334E72` | `0x01334E79` | `7B`（特殊扣除血之回响清零 `edx`） |
+| `0x050DB7D0` | `CaveDrain2Ins` | `0x01334E8D` | `0x01334E95` | `8B`（特殊扣除灵视清零 `esi`） |
+| `0x050DB880` | `CaveDamage` | `0x01A0D474` | `0x01A0D484` | `7B` 补丁（`SetHp` 无限生命与一击必杀） |
 | `0x050DB960` | `CaveStamina` | `0x018F78DB` | `0x018F78E1` | `6B` |
 | `0x050DB990` | `CaveConsumables` | `0x014D9544` | `0x014D954A` | `6B` |
 | `0x050DB9C0` | `CaveBloodEchoes` | `0x01900289` | `0x0190029B` | `6B` 补丁（SpEffect 血之回响增减路径） |
@@ -207,23 +218,14 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 
 ---
 
-### 4.3 一击必杀与伤害倍率（与无限生命共用 `SetHp` Cave）
+### 4.3 一击必杀与伤害倍率（`ApplyHit` + `SetHp` 协同）
 
-- **Hook 点**：`DamageHookOffset = 0x01A0D474`，位于 `SetHp` 函数体内：
-  ```asm
-  0x01a0d470: mov r8d, dword ptr [rdi + 8]    ; r8d = 原 HP
-  0x01a0d474: test esi, esi                   ; esi = 目标新 HP（原指令起始）
-  0x01a0d476: js 0x1a0d482
-  0x01a0d478: mov eax, dword ptr [rdi + 0xc]  ; eax = MaxHP
-  ...
-  0x01a0d484: mov dword ptr [rdi + 8], esi    ; 写回新 HP
-  ```
-- **洞内逻辑（`CaveDamage @ 0x050DB880`）**：
-  1. 先计算常规钳制 `[0, MaxHP]`，再沿 `[WorldChrManImp] -> +0x60 -> +0x3B0 -> +0x20` 找到玩家 `ChrDataModule` 放入 `r9`（严格保护 `SetHp` 参数寄存器 `edx`/`ecx`，不破坏后续虚血初始化分支 `0x01A0D49B: test edx, edx`），并与 `lea r10, [rdi - 0xF0]` 比较：
-  2. **玩家分支**：若 `SlotFlagInfHealth != 0`，令 `esi = eax`（满血）。
-  3. **敌人分支**：先检查 `esi < r8d`（确认是在扣血而非回血）：
-     - 若 `SlotFlagOneHitKill != 0`，`xor esi, esi`（直接归零击杀）；
-     - 否则若 `SlotFlagDamageMult != 0`，以 `r10d = r8d - esi` 计算原始伤害并用 `cvttss2si r10d, xmm0`（注意 `REX.R=0x44` 而非 `0x41`）乘以 `[SlotValDamageMult]`（期间压栈保存/恢复 `xmm0`），再用 `r8d - r10d` 算出新 HP，并用 `jae` 防无符号下溢直接钳制到 `0`。
+- **伤害显示同步原理**：在 `ChrDamageModule::ApplyHit` 内，伤害整数先由 `0x01A2BC9F: vcvttss2si eax, xmm1` 计算并写入 `[rcx + 0x22c]`，随后再用于 `0x01A2BF4E: sub ebx, r12d` 扣血**以及** UI 浮空跳字显示；若仅在 `SetHp`（`0x01A0D474`）修改新 HP，UI 仍会读取未放大的 `[rcx + 0x22c]`。
+- **`CaveApplyHitDmg @ 0x050DB5C0`（`0x01A2BC9F`，`10B`）**：
+  1. 执行 `vcvttss2si eax, xmm1` 后，若 `SlotFlagDamageMult != 0 && eax > 0` 且受击目标 `[r14 + 8] != PlayerIns`（且非 `PlayerIns` 自身），使用 `xmm0` 将 `eax` 乘以 `[SlotValDamageMult]`（保留 `xmm1` 用于韧性硬直判断）；
+  2. 将放大后的伤害直接写回 `[rcx + 0x22c]`，使**实际扣血与界面跳字完全一致**。
+- **`CaveDamage @ 0x050DB880`（`0x01A0D474`，`7B`）**：
+  1. 使用 `r9`/`r10` 保护 `SetHp` 参数寄存器 `ecx`/`edx`，负责**玩家满血钳制**（`SlotFlagInfHealth`）与**敌人一击必杀**（`SlotFlagOneHitKill` -> `xor esi, esi`），不再重复乘算伤害倍率，避免双重倍率。
 
 ---
 
@@ -244,8 +246,8 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 | **虚血不衰减 & 回满清除 (`NoRallyDecay` & `HealNow`)** | `0x05127B0C` (**仅 `4B`**)<br>`0x05552D74` (`2B`) | 衰减系数 `0.25f` (`00 00 80 3E`) & 状态开关 `00 00` | 仅将 `0x05127B0C` 的 `0.25f` 改为 `0.0f`；**不能**连带覆写邻近常量 `0x05127B10 (3.0f)`、`0x05127B14 (1.0f)`、`0x05127B18 (0.6f)`，否则 `0x01505C5A`（`1.0f - [0x05127B14]`）算错会导致虚血溢出。`RestoreHealthAndStamina` 会同步清零 `cdm + 0x108/0x10C/0x118/0x120/0x148` 五个虚血字段。 |
 | **死亡不掉回响 (`KeepEchoesOnDeath`)** | `0x013D2BD6` (`11B`) | `mov dword ptr [r13 + 0x94], 0` | 使用等效 `11B` 多字节 `NOP` 填充覆盖清零指令，死亡时不再清空身上持有的血之回响。 |
 | **100% 掉宝率 (`MaxDropRate`)** | `0x017CF1C0` (`10B`)<br>`0x017D0240` (`10B`) | `lea rax, [rdi+r14*8+8]; mov [rdi+r14*8+8], ecx` | 旧 `0x01576FAA` 实际位于角色属性/抗性函数 `0x01576DF0`。真实 `ItemLotParam` 抽奖表构造位于 `ItemLotFunc1` 与 `ItemLotFunc2`；当槽位条目为“无掉落”（`category ebx < 0` 或 `itemId esi <= 0`）时将权重 `ecx` 置 `0`，在保留事件旗标条件逻辑下确保 100% 从有效道具中选择。 |
-| **锁定回响 & 回响倍率 (`InfBloodEchoes` & `EchoesMult`)** | `0x01900289` (`18B`)<br>`0x014F3170` (`10B`)<br>`0x018FC60B` (`8B`) | `SpEffect` 增量 / `PGD::AddSoul` / 击杀 `KillEchoes` | `0x01900289` 仅处理部分特殊效果增量；完整覆盖商店/人偶/捏魂通用入口 `PGD::AddSoul`（消费时置 `esi=0`，获取时按倍率缩放并钳制）及击杀入口 `0x018FC60B`（先放大 `esi` 并钳制 `500,000,000` 再经 Moon 符文加算，保留 `test cl, cl` 标志位且防止 `int32` 溢出归零）。 |
-| **锁定灵视 (`FreezeInsight`)** | `0x0203A75F`、`0x018FFB85`、`0x017D3068`、`0x018FC565`、`0x018B64F7`、`0x018C2DFF`、`0x01A2637A` | 7 处 `[PGD + 0x84]` 设值与增减点 | 废弃 350ms 轮询（会导致先扣后回的视觉闪烁），直接在所有 7 处引擎设值（`edx < [rdi+0x84]` 跳过写回）、吸灵视（`ebx` 清零）、商店/事件扣减（`r15d`/`[rbp-0x1b4]` 清零）及负数增量注入指令处原子拦截。 |
+| **锁定回响 & 回响倍率 (`InfBloodEchoes` & `EchoesMult`)** | `0x01900289`、`0x014F3170`、`0x018FC60B`、`0x01B63BFF`、`0x0203A738`、`0x0173CDA6`、`0x02043162`、`0x0131D435`、`0x01334E72` | `SpEffect` / `PGD::AddSoul` / `KillEchoes` / 商店 / 工坊 / `PGD::SetSoul` 等 | 在 `AddSoul` 基础上补全内联了 `[PGD+0x94]` 扣减宏的**信使商店购买（`0x01B63BFF`）**、**工坊消费（`0x0173CDA6`）**、`PGD::SetSoul`（`0x0203A738`）及扣除点；消费清零减量，获取沿 `AddSoul`/`KillEchoes`/`SpEffect` 三路倍率放大并钳制防溢出。 |
+| **锁定灵视 (`FreezeInsight`)** | `0x0203A75F`、`0x018FFB85`、`0x017D3068`、`0x018FC565`、`0x018B64F7`、`0x018C2DFF`、`0x01A2637A`、`0x01B63C39`、`0x012F8007`、`0x0131D450`、`0x01334E8D` | 11 处 `[PGD + 0x84]` 设值与增减点 | 废弃 350ms 轮询补回，补全**灵视信使商店直减指令（`0x01B63C39: sub [rcx+0x84], eax`）**与**摇铃消耗（`0x012F8007: dec ecx`）**等全部 11 处 `[PGD+0x84]` 扣减点，消费时原子不减少、不闪烁。 |
 
 ---
 

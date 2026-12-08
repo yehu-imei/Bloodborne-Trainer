@@ -46,6 +46,7 @@
 
         <!-- FLiNG Language Radio Pill -->
         <Style x:Key="LangRadioStyle" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Foreground" Value="#C8C9CE"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -74,6 +75,7 @@
 
         <!-- FLiNG Capsule Toggle Switch -->
         <Style x:Key="FlingToggleStyle" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="34"/>
             <Setter Property="Height" Value="16"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -105,6 +107,7 @@
 
         <!-- FLiNG One-Shot Capsule Action Button -->
         <Style x:Key="FlingActionCapsuleStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="34"/>
             <Setter Property="Height" Value="16"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -133,6 +136,7 @@
 
         <!-- Inline Number Box (Orange Bottom Underline) -->
         <Style x:Key="FlingNumberBoxStyle" TargetType="TextBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#F0A53C"/>
             <Setter Property="CaretBrush" Value="#F0A53C"/>
@@ -146,6 +150,7 @@
 
         <!-- Stepper Arrow Button (Custom Template eliminates WPF white-blue hover flash) -->
         <Style x:Key="StepperArrowStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Foreground" Value="#E89B35"/>
@@ -174,6 +179,7 @@
 
         <!-- Window Chrome Button (No Aero white-blue hover flash) -->
         <Style x:Key="WindowMinBtnStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="22"/>
             <Setter Property="Height" Value="20"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -202,6 +208,7 @@
         </Style>
 
         <Style x:Key="WindowCloseBtnStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="22"/>
             <Setter Property="Height" Value="20"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -232,6 +239,7 @@
 
         <!-- Clean Link-Style Update Button (No Aero white-blue hover flash) -->
         <Style x:Key="UpdateLinkBtnStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
@@ -433,15 +441,7 @@
                     <!-- Process & Attach Status -->
                     <Border Background="#24252A" BorderBrush="#35363E" BorderThickness="1" CornerRadius="3" Padding="9,7" Margin="0,8,0,0">
                         <StackPanel>
-                            <Grid>
-                                <TextBlock Text="{Binding ProcessLabelText}" Foreground="#9CA0A8" FontSize="11"/>
-                                <TextBlock Text="{Binding ProcessNameDisplay}" Foreground="#E6E6EA" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-                            </Grid>
-                            <Grid Margin="0,2,0,0">
-                                <TextBlock Text="{Binding PidLabelText}" Foreground="#9CA0A8" FontSize="11"/>
-                                <TextBlock Text="{Binding PidDisplay}" Foreground="#E89B35" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right"/>
-                            </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                 <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,1,6,0">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
@@ -456,6 +456,14 @@
                                 </Ellipse>
                                 <TextBlock Text="{Binding StatusDisplay}" FontSize="11" Foreground="#C8CBD2" TextWrapping="Wrap"/>
                             </StackPanel>
+                            <Grid>
+                                <TextBlock Text="{Binding ProcessLabelText}" Foreground="#9CA0A8" FontSize="11"/>
+                                <TextBlock Text="{Binding ProcessNameDisplay}" Foreground="#E6E6EA" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <Grid Margin="0,2,0,0">
+                                <TextBlock Text="{Binding PidLabelText}" Foreground="#9CA0A8" FontSize="11"/>
+                                <TextBlock Text="{Binding PidDisplay}" Foreground="#E89B35" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -482,8 +490,8 @@
                             <TextBlock Text="{Binding LauncherLabelText}" Foreground="#9CA0A8" FontSize="10.8"/>
                             <TextBlock Text="{Binding LauncherDisplay}" Foreground="#D8DBE2" FontSize="10.8" HorizontalAlignment="Right"/>
                         </Grid>
-                        <TextBlock Text="{Binding AuthorLineText}" Foreground="#C4C7CF" FontSize="11" Margin="0,5,0,0"/>
-                        <TextBlock Text="{Binding TrainerVersionLineText}" Foreground="#8A8E98" FontSize="11" Margin="0,2,0,0"/>
+                        <TextBlock Text="{Binding TrainerVersionLineText}" Foreground="#8A8E98" FontSize="11" Margin="0,5,0,0"/>
+                        <TextBlock Text="{Binding AuthorLineText}" Foreground="#C4C7CF" FontSize="11" Margin="0,2,0,0"/>
                         <Button Content="{Binding CheckUpdateBtnText}" Style="{StaticResource UpdateLinkBtnStyle}"
                                 Command="{Binding CheckUpdateCommand}" Margin="0,3,0,0"/>
                         <TextBlock Text="{Binding UpdateStatusDisplay}" Foreground="#E89B35" FontSize="10.5"

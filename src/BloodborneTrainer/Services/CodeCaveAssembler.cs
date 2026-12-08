@@ -63,39 +63,69 @@ public static class CodeCaveAssembler
         buf.Emit(0x44, 0x39, 0xC6); // cmp esi, r8d
         int jDone3 = buf.EmitShortBranchPlaceholder(0x7D); // jge done
 
-        // Check One-Hit Kill
+        // Check One-Hit Kill (Damage Multiplier runs pre-0x22C at ApplyHitDmgHookOffset so popup UI also scales)
         buf.Emit(0x80, 0x3D);
         buf.EmitRel32(slotOhk, extraBytesAfterDisp: 1);
         buf.Emit(0x00);
-        int jChkMult = buf.EmitShortBranchPlaceholder(0x74);
+        int jDone4 = buf.EmitShortBranchPlaceholder(0x74);
         buf.Emit(0x31, 0xF6); // xor esi, esi
-        int jDone4 = buf.EmitShortBranchPlaceholder(0xEB);
-
-        // Check Damage Multiplier
-        buf.PatchShortBranchHere(jChkMult);
-        buf.Emit(0x80, 0x3D);
-        buf.EmitRel32(slotDmgFlag, extraBytesAfterDisp: 1);
-        buf.Emit(0x00);
-        int jDone5 = buf.EmitShortBranchPlaceholder(0x74);
-
-        // ScaledDamage = (r8d - esi) * [slotDmgVal] using r10d (preserves ecx/edx)
-        buf.Emit(0x45, 0x89, 0xC2, 0x41, 0x29, 0xF2);                   // mov r10d, r8d; sub r10d, esi
-        buf.Emit(0x48, 0x83, 0xEC, 0x10, 0xF3, 0x0F, 0x7F, 0x04, 0x24); // save xmm0
-        buf.Emit(0xF3, 0x41, 0x0F, 0x2A, 0xC2);                         // cvtsi2ss xmm0, r10d
-        buf.Emit(0xF3, 0x0F, 0x59, 0x05);
-        buf.EmitRel32(slotDmgVal);                                      // mulss xmm0, [slotDmgVal]
-        buf.Emit(0xF3, 0x44, 0x0F, 0x2C, 0xD0);                         // cvttss2si r10d, xmm0
-        buf.Emit(0xF3, 0x0F, 0x6F, 0x04, 0x24, 0x48, 0x83, 0xC4, 0x10); // restore xmm0
-        buf.Emit(0x44, 0x89, 0xC6, 0x44, 0x29, 0xD6);                   // mov esi, r8d; sub esi, r10d
-        buf.Emit(0x73, 0x02, 0x31, 0xF6);                               // jae +2; xor esi, esi
-        buf.Emit(0x39, 0xC6, 0x0F, 0x4F, 0xF0);                         // cmp esi, eax; cmovg esi, eax
 
         // Done
         buf.PatchShortBranchHere(jDone1);
         buf.PatchShortBranchHere(jDone2);
         buf.PatchShortBranchHere(jDone3);
         buf.PatchShortBranchHere(jDone4);
-        buf.PatchShortBranchHere(jDone5);
+        buf.Emit(0xE9);
+        buf.EmitRel32(returnVa);
+        return buf.ToArray();
+    }
+
+    public static byte[] BuildApplyHitDmgCave(ulong guestBase)
+    {
+        ulong caveVa = guestBase + BloodborneAddresses.CaveApplyHitDmgOffset;
+        ulong returnVa = guestBase + BloodborneAddresses.ApplyHitDmgReturnOffset;
+        ulong wcmVa = guestBase + BloodborneAddresses.WorldChrManImpOffset;
+        ulong slotDmgFlag = guestBase + BloodborneAddresses.SlotFlagDamageMult;
+        ulong slotDmgVal = guestBase + BloodborneAddresses.SlotValDamageMult;
+
+        var buf = new CaveBuffer(caveVa);
+        buf.Emit(0xC5, 0xFA, 0x2C, 0xC1); // vcvttss2si eax, xmm1
+
+        buf.Emit(0x80, 0x3D);
+        buf.EmitRel32(slotDmgFlag, extraBytesAfterDisp: 1);
+        buf.Emit(0x00);
+        int jStore1 = buf.EmitShortBranchPlaceholder(0x74);
+
+        buf.Emit(0x85, 0xC0); // test eax, eax
+        int jStore2 = buf.EmitShortBranchPlaceholder(0x7E);
+
+        // Skip if target ([r14 + 8]) == PlayerIns (rdx scratch is dead until 0x01A2BE17)
+        buf.Emit(0x4D, 0x85, 0xF6); // test r14, r14
+        int jScale1 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0x48, 0x8B, 0x15);
+        buf.EmitRel32(wcmVa);
+        buf.Emit(0x48, 0x85, 0xD2);
+        int jScale2 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0x48, 0x8B, 0x52, 0x60); // mov rdx, [rdx + 0x60] (PlayerIns)
+        buf.Emit(0x49, 0x39, 0x56, 0x08); // cmp [r14 + 8], rdx
+        int jStore3 = buf.EmitShortBranchPlaceholder(0x74);
+
+        buf.PatchShortBranchHere(jScale1);
+        buf.PatchShortBranchHere(jScale2);
+        // xmm0 is immediately overwritten at 0x01A2BCA9; xmm1 must stay intact
+        buf.Emit(0xF3, 0x0F, 0x2A, 0xC0); // cvtsi2ss xmm0, eax
+        buf.Emit(0xF3, 0x0F, 0x59, 0x05);
+        buf.EmitRel32(slotDmgVal);       // mulss xmm0, [SlotValDamageMult]
+        buf.Emit(0xF3, 0x0F, 0x2C, 0xC0); // cvttss2si eax, xmm0
+        buf.Emit(0x85, 0xC0);             // test eax, eax (overflow sentinel guard)
+        int jStore4 = buf.EmitShortBranchPlaceholder(0x79);
+        buf.Emit(0xB8, 0xFF, 0xC9, 0x9A, 0x3B); // mov eax, 999999999
+
+        buf.PatchShortBranchHere(jStore1);
+        buf.PatchShortBranchHere(jStore2);
+        buf.PatchShortBranchHere(jStore3);
+        buf.PatchShortBranchHere(jStore4);
+        buf.Emit(0x89, 0x81, 0x2C, 0x02, 0x00, 0x00); // mov [rcx + 0x22c], eax
         buf.Emit(0xE9);
         buf.EmitRel32(returnVa);
         return buf.ToArray();
@@ -346,92 +376,161 @@ public static class CodeCaveAssembler
         return buf.ToArray();
     }
 
-    public static byte[] BuildInsightUiSetCave(ulong guestBase)
+    public static byte[] BuildUiSetFloorCave(
+        ulong guestBase,
+        ulong caveOffset,
+        ulong slotFlagOffset,
+        int fieldOffset,
+        bool valueRegIsEdx)
     {
-        ulong caveVa = guestBase + BloodborneAddresses.CaveInsightUiSetOffset;
-        ulong slotFreeze = guestBase + BloodborneAddresses.SlotFlagFreezeInsight;
+        ulong caveVa = guestBase + caveOffset;
+        ulong slotFlagVa = guestBase + slotFlagOffset;
 
         var buf = new CaveBuffer(caveVa);
         buf.Emit(0x80, 0x3D);
-        buf.EmitRel32(slotFreeze, extraBytesAfterDisp: 1);
+        buf.EmitRel32(slotFlagVa, extraBytesAfterDisp: 1);
         buf.Emit(0x00);
         int jOrig = buf.EmitShortBranchPlaceholder(0x74);
-        buf.Emit(0x3B, 0x97, 0x84, 0x00, 0x00, 0x00); // cmp edx, [rdi + 0x84]
+        byte cmpModRm = valueRegIsEdx ? (byte)0x97 : (byte)0x87; // cmp edx/[eax], [rdi + disp32]
+        buf.Emit(0x3B, cmpModRm);
+        buf.Emit(BitConverter.GetBytes(fieldOffset));
         int jSkipWrite = buf.EmitShortBranchPlaceholder(0x7C); // jl skip_write
 
         buf.PatchShortBranchHere(jOrig);
-        buf.Emit(0x89, 0x97, 0x84, 0x00, 0x00, 0x00); // mov [rdi + 0x84], edx
+        buf.Emit(0x89, cmpModRm); // mov [rdi + disp32], edx/eax
+        buf.Emit(BitConverter.GetBytes(fieldOffset));
         buf.PatchShortBranchHere(jSkipWrite);
         buf.Emit(0xC3); // ret
         return buf.ToArray();
     }
 
-    public enum InsightDeltaOp
+    public enum DeltaClampOp
     {
+        SubPositiveEax,
         SubPositiveEbx,
+        SubPositiveEcx,
+        SubPositiveEdx,
+        SubPositiveEsi,
+        SubPositiveEdi,
         SubPositiveR15d,
         AddNegativeR15d,
         AddNegativeEbx,
         AddNegativeR14d,
-        SubPositiveRbp1B4
+        SubPositiveRbp1B4,
+        SkipDecEcxBell,
+        SkipSubWorkshopRbp260
     }
 
-    public static byte[] BuildInsightDeltaCave(
+    public static byte[] BuildDeltaClampCave(
         ulong guestBase,
         ulong caveOffset,
         ulong returnOffset,
         byte[] origBytes,
-        InsightDeltaOp op)
+        ulong slotFlagOffset,
+        DeltaClampOp op)
     {
         ulong caveVa = guestBase + caveOffset;
         ulong returnVa = guestBase + returnOffset;
-        ulong slotFreeze = guestBase + BloodborneAddresses.SlotFlagFreezeInsight;
+        ulong slotFlagVa = guestBase + slotFlagOffset;
 
         var buf = new CaveBuffer(caveVa);
         buf.Emit(0x80, 0x3D);
-        buf.EmitRel32(slotFreeze, extraBytesAfterDisp: 1);
+        buf.EmitRel32(slotFlagVa, extraBytesAfterDisp: 1);
         buf.Emit(0x00);
         int jOrig = buf.EmitShortBranchPlaceholder(0x74);
 
-        int jSkipZero;
+        int jSkipZero = -1;
         switch (op)
         {
-            case InsightDeltaOp.SubPositiveEbx:
+            case DeltaClampOp.SubPositiveEax:
+                buf.Emit(0x85, 0xC0); // test eax, eax
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0x31, 0xC0); // xor eax, eax
+                break;
+            case DeltaClampOp.SubPositiveEbx:
                 buf.Emit(0x85, 0xDB); // test ebx, ebx
-                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E); // jle orig
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
                 buf.Emit(0x31, 0xDB); // xor ebx, ebx
                 break;
-            case InsightDeltaOp.SubPositiveR15d:
+            case DeltaClampOp.SubPositiveEcx:
+                buf.Emit(0x85, 0xC9); // test ecx, ecx
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0x31, 0xC9); // xor ecx, ecx
+                break;
+            case DeltaClampOp.SubPositiveEdx:
+                buf.Emit(0x85, 0xD2); // test edx, edx
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0x31, 0xD2); // xor edx, edx
+                break;
+            case DeltaClampOp.SubPositiveEsi:
+                buf.Emit(0x85, 0xF6); // test esi, esi
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0x31, 0xF6); // xor esi, esi
+                break;
+            case DeltaClampOp.SubPositiveEdi:
+                buf.Emit(0x85, 0xFF); // test edi, edi
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0x31, 0xFF); // xor edi, edi
+                break;
+            case DeltaClampOp.SubPositiveR15d:
                 buf.Emit(0x45, 0x85, 0xFF); // test r15d, r15d
-                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E); // jle orig
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
                 buf.Emit(0x45, 0x31, 0xFF); // xor r15d, r15d
                 break;
-            case InsightDeltaOp.AddNegativeR15d:
+            case DeltaClampOp.AddNegativeR15d:
                 buf.Emit(0x45, 0x85, 0xFF); // test r15d, r15d
-                jSkipZero = buf.EmitShortBranchPlaceholder(0x79); // jns orig
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x79);
                 buf.Emit(0x45, 0x31, 0xFF); // xor r15d, r15d
                 break;
-            case InsightDeltaOp.AddNegativeEbx:
+            case DeltaClampOp.AddNegativeEbx:
                 buf.Emit(0x85, 0xDB); // test ebx, ebx
-                jSkipZero = buf.EmitShortBranchPlaceholder(0x79); // jns orig
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x79);
                 buf.Emit(0x31, 0xDB); // xor ebx, ebx
                 break;
-            case InsightDeltaOp.AddNegativeR14d:
+            case DeltaClampOp.AddNegativeR14d:
                 buf.Emit(0x45, 0x85, 0xF6); // test r14d, r14d
-                jSkipZero = buf.EmitShortBranchPlaceholder(0x79); // jns orig
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x79);
                 buf.Emit(0x45, 0x31, 0xF6); // xor r14d, r14d
                 break;
-            case InsightDeltaOp.SubPositiveRbp1B4:
+            case DeltaClampOp.SubPositiveRbp1B4:
                 buf.Emit(0x83, 0xBD, 0x4C, 0xFE, 0xFF, 0xFF, 0x00); // cmp dword ptr [rbp - 0x1b4], 0
-                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E); // jle orig
-                buf.Emit(0xC7, 0x85, 0x4C, 0xFE, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00); // mov dword ptr [rbp - 0x1b4], 0
+                jSkipZero = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0xC7, 0x85, 0x4C, 0xFE, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00);
                 break;
+            case DeltaClampOp.SkipDecEcxBell:
+            {
+                // origBytes = { FF C9 (dec ecx), 89 88 84 00 00 00 (mov [rax+0x84], ecx) }
+                int jSkipDec = buf.EmitShortBranchPlaceholder(0xEB);
+                buf.PatchShortBranchHere(jOrig);
+                buf.Emit(0xFF, 0xC9); // dec ecx
+                buf.PatchShortBranchHere(jSkipDec);
+                buf.Emit(0x89, 0x88, 0x84, 0x00, 0x00, 0x00);
+                buf.Emit(0xE9);
+                buf.EmitRel32(returnVa);
+                return buf.ToArray();
+            }
+            case DeltaClampOp.SkipSubWorkshopRbp260:
+            {
+                buf.Emit(0x83, 0xBD, 0xA0, 0xFD, 0xFF, 0xFF, 0x00); // cmp dword ptr [rbp - 0x260], 0
+                int jCostNonPos = buf.EmitShortBranchPlaceholder(0x7E);
+                buf.Emit(0x85, 0xC0);                   // test eax, eax (keep SF for js)
+                buf.Emit(0xB9, 0x00, 0x00, 0x00, 0x00); // mov ecx, 0
+                int jDone = buf.EmitShortBranchPlaceholder(0xEB);
+                buf.PatchShortBranchHere(jOrig);
+                buf.PatchShortBranchHere(jCostNonPos);
+                buf.Emit(origBytes);
+                buf.PatchShortBranchHere(jDone);
+                buf.Emit(0xE9);
+                buf.EmitRel32(returnVa);
+                return buf.ToArray();
+            }
             default:
                 throw new ArgumentOutOfRangeException(nameof(op));
         }
 
         buf.PatchShortBranchHere(jOrig);
-        buf.PatchShortBranchHere(jSkipZero);
+        if (jSkipZero >= 0)
+            buf.PatchShortBranchHere(jSkipZero);
         buf.Emit(origBytes);
         buf.Emit(0xE9);
         buf.EmitRel32(returnVa);

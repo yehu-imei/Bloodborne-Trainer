@@ -435,20 +435,22 @@ public sealed class BloodborneTrainerService : IDisposable
         _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagDamageMult, DamageMultiplierEnabled ? (byte)1 : (byte)0);
         _mem.WriteFloat(gBase + BloodborneAddresses.SlotValDamageMult, DamageMultiplier);
 
-        bool needHook = InfiniteHealth || OneHitKill || DamageMultiplierEnabled;
-        if (needHook)
-        {
-            byte[] cave = CodeCaveAssembler.BuildDamageCave(gBase);
-            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CaveDamageOffset, cave))
-                return false;
-        }
+        bool needSetHpHook = InfiniteHealth || OneHitKill;
+        bool okSetHp = ApplyCaveHook(
+            BloodborneAddresses.DamageHookOffset,
+            BloodborneAddresses.DamageHookOrig,
+            BloodborneAddresses.CaveDamageOffset,
+            needSetHpHook,
+            CodeCaveAssembler.BuildDamageCave);
 
-        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
-            gBase + BloodborneAddresses.DamageHookOffset,
-            gBase + BloodborneAddresses.CaveDamageOffset,
-            BloodborneAddresses.DamageHookOrig.Length);
+        bool okApplyHitDmg = ApplyCaveHook(
+            BloodborneAddresses.ApplyHitDmgHookOffset,
+            BloodborneAddresses.ApplyHitDmgHookOrig,
+            BloodborneAddresses.CaveApplyHitDmgOffset,
+            DamageMultiplierEnabled,
+            CodeCaveAssembler.BuildApplyHitDmgCave);
 
-        return ApplyCodePatch(BloodborneAddresses.DamageHookOffset, BloodborneAddresses.DamageHookOrig, jump, needHook);
+        return okSetHp && okApplyHitDmg;
     }
 
     public bool SetInfStamina(bool enabled)
@@ -590,6 +592,29 @@ public sealed class BloodborneTrainerService : IDisposable
         return !_mem.IsAttached || ApplyBloodEchoesState();
     }
 
+    private static readonly (ulong Hook, ulong Ret, byte[] Orig, ulong Cave, CodeCaveAssembler.DeltaClampOp Op)[] EchoesSpendSpecs =
+    {
+        (BloodborneAddresses.ShopEchoHookOffset,     BloodborneAddresses.ShopEchoReturnOffset,     BloodborneAddresses.ShopEchoHookOrig,     BloodborneAddresses.CaveShopEchoOffset,     CodeCaveAssembler.DeltaClampOp.SubPositiveEcx),
+        (BloodborneAddresses.WorkshopEchoHookOffset, BloodborneAddresses.WorkshopEchoReturnOffset, BloodborneAddresses.WorkshopEchoHookOrig, BloodborneAddresses.CaveWorkshopEchoOffset, CodeCaveAssembler.DeltaClampOp.SkipSubWorkshopRbp260),
+        (BloodborneAddresses.PctEchoHookOffset,      BloodborneAddresses.PctEchoReturnOffset,      BloodborneAddresses.PctEchoHookOrig,      BloodborneAddresses.CavePctEchoOffset,      CodeCaveAssembler.DeltaClampOp.SubPositiveEdi),
+        (BloodborneAddresses.Drain1EchoHookOffset,   BloodborneAddresses.Drain1EchoReturnOffset,   BloodborneAddresses.Drain1EchoHookOrig,   BloodborneAddresses.CaveDrain1EchoOffset,   CodeCaveAssembler.DeltaClampOp.SubPositiveEdx),
+        (BloodborneAddresses.Drain2EchoHookOffset,   BloodborneAddresses.Drain2EchoReturnOffset,   BloodborneAddresses.Drain2EchoHookOrig,   BloodborneAddresses.CaveDrain2EchoOffset,   CodeCaveAssembler.DeltaClampOp.SubPositiveEdx),
+    };
+
+    private static readonly (ulong Hook, ulong Ret, byte[] Orig, ulong Cave, CodeCaveAssembler.DeltaClampOp Op)[] InsightSpendSpecs =
+    {
+        (BloodborneAddresses.InsightDrainHookOffset,  BloodborneAddresses.InsightDrainReturnOffset,  BloodborneAddresses.InsightDrainHookOrig,  BloodborneAddresses.CaveInsightDrainOffset,  CodeCaveAssembler.DeltaClampOp.SubPositiveEbx),
+        (BloodborneAddresses.InsightEventHookOffset,  BloodborneAddresses.InsightEventReturnOffset,  BloodborneAddresses.InsightEventHookOrig,  BloodborneAddresses.CaveInsightEventOffset,  CodeCaveAssembler.DeltaClampOp.SubPositiveR15d),
+        (BloodborneAddresses.InsightDelta2HookOffset, BloodborneAddresses.InsightDelta2ReturnOffset, BloodborneAddresses.InsightDelta2HookOrig, BloodborneAddresses.CaveInsightDelta2Offset, CodeCaveAssembler.DeltaClampOp.AddNegativeR15d),
+        (BloodborneAddresses.InsightDelta3HookOffset, BloodborneAddresses.InsightDelta3ReturnOffset, BloodborneAddresses.InsightDelta3HookOrig, BloodborneAddresses.CaveInsightDelta3Offset, CodeCaveAssembler.DeltaClampOp.AddNegativeEbx),
+        (BloodborneAddresses.InsightDelta4HookOffset, BloodborneAddresses.InsightDelta4ReturnOffset, BloodborneAddresses.InsightDelta4HookOrig, BloodborneAddresses.CaveInsightDelta4Offset, CodeCaveAssembler.DeltaClampOp.AddNegativeR14d),
+        (BloodborneAddresses.InsightDelta5HookOffset, BloodborneAddresses.InsightDelta5ReturnOffset, BloodborneAddresses.InsightDelta5HookOrig, BloodborneAddresses.CaveInsightDelta5Offset, CodeCaveAssembler.DeltaClampOp.SubPositiveRbp1B4),
+        (BloodborneAddresses.ShopInsHookOffset,       BloodborneAddresses.ShopInsReturnOffset,       BloodborneAddresses.ShopInsHookOrig,       BloodborneAddresses.CaveShopInsOffset,       CodeCaveAssembler.DeltaClampOp.SubPositiveEax),
+        (BloodborneAddresses.BellInsHookOffset,       BloodborneAddresses.BellInsReturnOffset,       BloodborneAddresses.BellInsHookOrig,       BloodborneAddresses.CaveBellInsOffset,       CodeCaveAssembler.DeltaClampOp.SkipDecEcxBell),
+        (BloodborneAddresses.Drain1InsHookOffset,     BloodborneAddresses.Drain1InsReturnOffset,     BloodborneAddresses.Drain1InsHookOrig,     BloodborneAddresses.CaveDrain1InsOffset,     CodeCaveAssembler.DeltaClampOp.SubPositiveEsi),
+        (BloodborneAddresses.Drain2InsHookOffset,     BloodborneAddresses.Drain2InsReturnOffset,     BloodborneAddresses.Drain2InsHookOrig,     BloodborneAddresses.CaveDrain2InsOffset,     CodeCaveAssembler.DeltaClampOp.SubPositiveEsi),
+    };
+
     private bool ApplyBloodEchoesState()
     {
         if (!EnsureCaveMemory())
@@ -601,28 +626,37 @@ public sealed class BloodborneTrainerService : IDisposable
         _mem.WriteFloat(gBase + BloodborneAddresses.SlotValEchoesMult, EchoesMultiplier);
 
         bool needEchoHooks = InfBloodEchoes || EchoesMultiplierEnabled;
-        bool okLegacy = ApplyCaveHook(
+        bool ok = ApplyCaveHook(
             BloodborneAddresses.BloodEchoesHookOffset,
             BloodborneAddresses.BloodEchoesHookOrig,
             BloodborneAddresses.CaveBloodEchoesOffset,
             needEchoHooks,
             CodeCaveAssembler.BuildBloodEchoesCave);
 
-        bool okAddSoul = ApplyCaveHook(
+        ok &= ApplyCaveHook(
             BloodborneAddresses.AddSoulHookOffset,
             BloodborneAddresses.AddSoulHookOrig,
             BloodborneAddresses.CaveAddSoulOffset,
             needEchoHooks,
             CodeCaveAssembler.BuildAddSoulCave);
 
-        bool okKillEchoes = ApplyCaveHook(
+        ok &= ApplyCaveHook(
             BloodborneAddresses.KillEchoesHookOffset,
             BloodborneAddresses.KillEchoesHookOrig,
             BloodborneAddresses.CaveKillEchoesOffset,
             EchoesMultiplierEnabled,
             CodeCaveAssembler.BuildKillEchoesCave);
 
-        return okLegacy && okAddSoul && okKillEchoes;
+        ok &= ApplyCaveHook(
+            BloodborneAddresses.EchoesUiSetHookOffset,
+            BloodborneAddresses.EchoesUiSetHookOrig,
+            BloodborneAddresses.CaveEchoesUiSetOffset,
+            InfBloodEchoes,
+            b => CodeCaveAssembler.BuildUiSetFloorCave(
+                b, BloodborneAddresses.CaveEchoesUiSetOffset, BloodborneAddresses.SlotFlagInfEchoes, BloodborneAddresses.PgdBloodEchoes, valueRegIsEdx: false));
+
+        ok &= ApplyDeltaClampHooks(EchoesSpendSpecs, BloodborneAddresses.SlotFlagInfEchoes, InfBloodEchoes);
+        return ok;
     }
 
     public bool SetPlayerSpeed(bool enabled, float mult)
@@ -799,73 +833,29 @@ public sealed class BloodborneTrainerService : IDisposable
             BloodborneAddresses.InsightUiSetHookOrig,
             BloodborneAddresses.CaveInsightUiSetOffset,
             enabled,
-            CodeCaveAssembler.BuildInsightUiSetCave);
+            b => CodeCaveAssembler.BuildUiSetFloorCave(
+                b, BloodborneAddresses.CaveInsightUiSetOffset, BloodborneAddresses.SlotFlagFreezeInsight, BloodborneAddresses.PgdInsight, valueRegIsEdx: true));
 
-        ok &= ApplyInsightDeltaHook(
-            BloodborneAddresses.InsightDrainHookOffset,
-            BloodborneAddresses.InsightDrainReturnOffset,
-            BloodborneAddresses.InsightDrainHookOrig,
-            BloodborneAddresses.CaveInsightDrainOffset,
-            CodeCaveAssembler.InsightDeltaOp.SubPositiveEbx,
-            enabled);
-
-        ok &= ApplyInsightDeltaHook(
-            BloodborneAddresses.InsightEventHookOffset,
-            BloodborneAddresses.InsightEventReturnOffset,
-            BloodborneAddresses.InsightEventHookOrig,
-            BloodborneAddresses.CaveInsightEventOffset,
-            CodeCaveAssembler.InsightDeltaOp.SubPositiveR15d,
-            enabled);
-
-        ok &= ApplyInsightDeltaHook(
-            BloodborneAddresses.InsightDelta2HookOffset,
-            BloodborneAddresses.InsightDelta2ReturnOffset,
-            BloodborneAddresses.InsightDelta2HookOrig,
-            BloodborneAddresses.CaveInsightDelta2Offset,
-            CodeCaveAssembler.InsightDeltaOp.AddNegativeR15d,
-            enabled);
-
-        ok &= ApplyInsightDeltaHook(
-            BloodborneAddresses.InsightDelta3HookOffset,
-            BloodborneAddresses.InsightDelta3ReturnOffset,
-            BloodborneAddresses.InsightDelta3HookOrig,
-            BloodborneAddresses.CaveInsightDelta3Offset,
-            CodeCaveAssembler.InsightDeltaOp.AddNegativeEbx,
-            enabled);
-
-        ok &= ApplyInsightDeltaHook(
-            BloodborneAddresses.InsightDelta4HookOffset,
-            BloodborneAddresses.InsightDelta4ReturnOffset,
-            BloodborneAddresses.InsightDelta4HookOrig,
-            BloodborneAddresses.CaveInsightDelta4Offset,
-            CodeCaveAssembler.InsightDeltaOp.AddNegativeR14d,
-            enabled);
-
-        ok &= ApplyInsightDeltaHook(
-            BloodborneAddresses.InsightDelta5HookOffset,
-            BloodborneAddresses.InsightDelta5ReturnOffset,
-            BloodborneAddresses.InsightDelta5HookOrig,
-            BloodborneAddresses.CaveInsightDelta5Offset,
-            CodeCaveAssembler.InsightDeltaOp.SubPositiveRbp1B4,
-            enabled);
-
+        ok &= ApplyDeltaClampHooks(InsightSpendSpecs, BloodborneAddresses.SlotFlagFreezeInsight, enabled);
         return ok;
     }
 
-    private bool ApplyInsightDeltaHook(
-        ulong hookOffset,
-        ulong returnOffset,
-        byte[] origBytes,
-        ulong caveOffset,
-        CodeCaveAssembler.InsightDeltaOp op,
+    private bool ApplyDeltaClampHooks(
+        (ulong Hook, ulong Ret, byte[] Orig, ulong Cave, CodeCaveAssembler.DeltaClampOp Op)[] specs,
+        ulong slotFlagOffset,
         bool enable)
     {
-        return ApplyCaveHook(
-            hookOffset,
-            origBytes,
-            caveOffset,
-            enable,
-            b => CodeCaveAssembler.BuildInsightDeltaCave(b, caveOffset, returnOffset, origBytes, op));
+        bool ok = true;
+        foreach (var (hook, ret, orig, cave, op) in specs)
+        {
+            ok &= ApplyCaveHook(
+                hook,
+                orig,
+                cave,
+                enable,
+                b => CodeCaveAssembler.BuildDeltaClampCave(b, cave, ret, orig, slotFlagOffset, op));
+        }
+        return ok;
     }
 
     // ---------------- One-Shot Actions ----------------

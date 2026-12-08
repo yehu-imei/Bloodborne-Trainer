@@ -42,9 +42,9 @@ Windows WPF single-EXE memory trainer for **PS4 Bloodborne v1.09 (`CUSA03173` / 
 | `Ctrl + Num 6` | 增加 5 秘法 / +5 Arcane | 增加对应基础属性 5 点，并自动同步人物等级 |
 | `Ctrl + Num 7` | 增加灵视 / Add Insight | 增加输入框中指定数量的灵视（上限99） |
 | `Ctrl + Num 8` | 增加血之回响 / Add Blood Echoes | 立即按右侧输入框指定的数量增加血之回响 |
-| `Ctrl + Num 9` | 恢复满状态 / Full Heal | 立即将玩家当前生命值与耐力值回满，并清除未回复虚血 |
+| `Ctrl + Num 9` | 恢复满状态 / Full Heal | 立即将玩家当前生命值与耐力值回满 |
 | `Alt + Num 1` | 隐身模式 / Stealth Mode | 同时屏蔽敌人的视觉与AI听觉察觉，避免触发警戒 |
-| `Alt + Num 2` | 无声移动 / Silent Movement | 消除敌人对奔跑、翻滚等动作脚步声的AI感知（本地音效仍保留） |
+| `Alt + Num 2` | 无声移动 / Silent Movement | 消除敌人对奔跑、翻滚等动作脚步声的AI感知 |
 | `Alt + Num 3` | 敌人不攻击 / Enemies Don't Attack | 敌人可以移动或警戒，但不会主动发起攻击 |
 | `Alt + Num 4` | 冻结敌人 AI / Freeze Enemy AI | 冻结全部敌人的 AI 思考，使其保持原地静止 |
 
