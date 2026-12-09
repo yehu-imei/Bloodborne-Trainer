@@ -184,10 +184,10 @@ public sealed class BloodborneTrainerService : IDisposable
         ulong addr = _mem.GuestBase + offset;
         if (!_activeOriginalBytes.ContainsKey(addr))
         {
-            byte? orig = _mem.ReadByte(addr);
-            if (!orig.HasValue)
+            if (!_mem.ReadByte(addr).HasValue)
                 return false;
-            _activeOriginalBytes[addr] = new[] { orig.Value };
+            // Debug flags in stock Bloodborne default to 0; always restore to 0 even if left dirty.
+            _activeOriginalBytes[addr] = new byte[] { 0 };
         }
         bool ok = _mem.WriteByte(addr, enable ? (byte)1 : (byte)0);
         if (!enable && _activeOriginalBytes.ContainsKey(addr))
@@ -1018,15 +1018,129 @@ public sealed class BloodborneTrainerService : IDisposable
             && _mem.WriteByte(phys + (ulong)BloodborneAddresses.PhysicsForceSyncFlag, 1);
     }
 
+    private static readonly (ulong HookOffset, byte[] OrigBytes)[] KnownCaveHookSites = BuildKnownCaveHookSites();
+
+    private static (ulong HookOffset, byte[] OrigBytes)[] BuildKnownCaveHookSites()
+    {
+        var list = new List<(ulong, byte[])>
+        {
+            (BloodborneAddresses.DamageHookOffset, BloodborneAddresses.DamageHookOrig),
+            (BloodborneAddresses.ApplyHitDmgHookOffset, BloodborneAddresses.ApplyHitDmgHookOrig),
+            (BloodborneAddresses.StaminaHookOffset, BloodborneAddresses.StaminaHookOrig),
+            (BloodborneAddresses.ConsumablesHookOffset, BloodborneAddresses.ConsumablesHookOrig),
+            (BloodborneAddresses.BloodEchoesHookOffset, BloodborneAddresses.BloodEchoesHookOrig),
+            (BloodborneAddresses.AddSoulHookOffset, BloodborneAddresses.AddSoulHookOrig),
+            (BloodborneAddresses.KillEchoesHookOffset, BloodborneAddresses.KillEchoesHookOrig),
+            (BloodborneAddresses.ItemLot1HookOffset, BloodborneAddresses.ItemLot1HookOrig),
+            (BloodborneAddresses.ItemLot2HookOffset, BloodborneAddresses.ItemLot2HookOrig),
+            (BloodborneAddresses.SilentCheckHookOffset, BloodborneAddresses.SilentCheckHookOrig),
+            (BloodborneAddresses.InsightUiSetHookOffset, BloodborneAddresses.InsightUiSetHookOrig),
+            (BloodborneAddresses.EchoesUiSetHookOffset, BloodborneAddresses.EchoesUiSetHookOrig),
+            (BloodborneAddresses.GameSpeedHookOffset, BloodborneAddresses.GameSpeedHookOrig),
+            (BloodborneAddresses.PlayerSpeedHookOffset, BloodborneAddresses.PlayerSpeedHookOrig),
+            (BloodborneAddresses.MoveSpeedHookOffset, BloodborneAddresses.MoveSpeedHookOrig),
+            (BloodborneAddresses.GodIsNoHitHookOffset, BloodborneAddresses.GodIsNoHitHookOrig),
+            (BloodborneAddresses.GodCanHitHookOffset, BloodborneAddresses.GodCanHitHookOrig),
+            (BloodborneAddresses.GodTakeHitHookOffset, BloodborneAddresses.GodTakeHitHookOrig),
+            (BloodborneAddresses.GodCdmNoHitHookOffset, BloodborneAddresses.GodCdmNoHitHookOrig),
+            (BloodborneAddresses.PlayerNoDamageHookOffset, BloodborneAddresses.PlayerNoDamageHookOrig),
+        };
+        foreach (var spec in EchoesSpendSpecs)
+            list.Add((spec.Hook, spec.Orig));
+        foreach (var spec in InsightSpendSpecs)
+            list.Add((spec.Hook, spec.Orig));
+        return list.ToArray();
+    }
+
+    private bool HasAnyActiveToggle() =>
+        InfiniteHealth || GodModeNoHit || InfStamina || InfBullets || InfItems ||
+        NoRallyDecay || KeepEchoesOnDeath || MaxDropRate || InfBloodEchoes || OneHitKill ||
+        DamageMultiplierEnabled || EchoesMultiplierEnabled || PlayerSpeedEnabled ||
+        MoveSpeedEnabled || GameSpeedEnabled || Stealth || Silent ||
+        NoEnemyAttack || FreezeEnemyAi || FreezeInsight || _activeOriginalBytes.Count > 0;
+
+    private void ClearToggleStates()
+    {
+        InfiniteHealth = false;
+        GodModeNoHit = false;
+        InfStamina = false;
+        InfBullets = false;
+        InfItems = false;
+        NoRallyDecay = false;
+        KeepEchoesOnDeath = false;
+        MaxDropRate = false;
+        InfBloodEchoes = false;
+        OneHitKill = false;
+        DamageMultiplierEnabled = false;
+        EchoesMultiplierEnabled = false;
+        PlayerSpeedEnabled = false;
+        MoveSpeedEnabled = false;
+        GameSpeedEnabled = false;
+        Stealth = false;
+        Silent = false;
+        NoEnemyAttack = false;
+        FreezeEnemyAi = false;
+        FreezeInsight = false;
+    }
+
+    private void RestoreAnyOrphanedTrainerHooks(ulong gBase)
+    {
+        ulong caveStart = gBase + BloodborneAddresses.CaveBaseOffset;
+        ulong caveEnd = caveStart + (ulong)BloodborneAddresses.CaveTotalSize;
+
+        foreach (var (hookOffset, origBytes) in KnownCaveHookSites)
+        {
+            try
+            {
+                ulong hookVa = gBase + hookOffset;
+                byte[]? live = _mem.ReadBytes(hookVa, Math.Min(5, origBytes.Length));
+                if (live != null && live.Length == 5 && live[0] == 0xE9)
+                {
+                    int rel = BitConverter.ToInt32(live, 1);
+                    ulong target = unchecked((ulong)((long)hookVa + 5 + rel));
+                    if (target >= caveStart && target < caveEnd)
+                        _mem.WriteCodeBytes(hookVa, origBytes);
+                }
+            }
+            catch
+            {
+                // Continue restoring remaining hooks on error
+            }
+        }
+
+        try
+        {
+            ulong keepVa = gBase + BloodborneAddresses.KeepEchoesHookOffset;
+            byte[]? liveKeep = _mem.ReadBytes(keepVa, BloodborneAddresses.KeepEchoesNop.Length);
+            if (liveKeep != null && liveKeep.AsSpan().SequenceEqual(BloodborneAddresses.KeepEchoesNop))
+                _mem.WriteCodeBytes(keepVa, BloodborneAddresses.KeepEchoesOrig);
+        }
+        catch
+        {
+            // Ignore errors during defensive cleanup
+        }
+    }
+
     public void RestoreAllAndReset()
     {
+        bool hadGodMode = GodModeNoHit;
+        bool shouldTryAttach = HasAnyActiveToggle();
+        ClearToggleStates();
+
+        if (!_mem.IsAttached && shouldTryAttach)
+            _mem.TryAttach("bb-probe");
+
         if (_mem.IsAttached)
         {
-            ulong cdm = GetPlayerCdm();
-            if (cdm != 0)
-                EnsurePlayerNoHitFlag(cdm, false);
-
             ulong gBase = _mem.GuestBase;
+
+            if (hadGodMode)
+            {
+                ulong cdmBefore = GetPlayerCdm();
+                if (cdmBefore != 0)
+                    EnsurePlayerNoHitFlag(cdmBefore, false);
+            }
+
             _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagInfHealth, 0);
             _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagOneHitKill, 0);
             _mem.WriteByte(gBase + BloodborneAddresses.SlotFlagDamageMult, 0);
@@ -1041,15 +1155,35 @@ public sealed class BloodborneTrainerService : IDisposable
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotValGameSpeed, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotValPlayerSpeed, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed, 1.0f);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed + 4, 1.0f);
             _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed + 8, 1.0f);
-            System.Threading.Thread.Sleep(20);
+            _mem.WriteFloat(gBase + BloodborneAddresses.SlotVecMoveSpeed + 12, 1.0f);
 
-            foreach (var kvp in _activeOriginalBytes)
+            // Allow in-flight game threads inside code caves to finish before restoring entry jumps
+            System.Threading.Thread.Sleep(25);
+
+            foreach (var kvp in new List<KeyValuePair<ulong, byte[]>>(_activeOriginalBytes))
             {
-                if (kvp.Value.Length == 1)
-                    _mem.WriteByte(kvp.Key, kvp.Value[0]);
-                else
-                    _mem.WriteCodeBytes(kvp.Key, kvp.Value);
+                try
+                {
+                    if (kvp.Value.Length == 1)
+                        _mem.WriteByte(kvp.Key, kvp.Value[0]);
+                    else
+                        _mem.WriteCodeBytes(kvp.Key, kvp.Value);
+                }
+                catch
+                {
+                    // Continue restoring remaining patches
+                }
+            }
+
+            RestoreAnyOrphanedTrainerHooks(gBase);
+
+            if (hadGodMode)
+            {
+                ulong cdmAfter = GetPlayerCdm();
+                if (cdmAfter != 0)
+                    EnsurePlayerNoHitFlag(cdmAfter, false);
             }
         }
         _activeOriginalBytes.Clear();

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -15,8 +16,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel();
         DataContext = _vm;
+        (Application.Current as App)?.RegisterCleanup(EnsureCleanedUp);
 
         SourceInitialized += MainWindow_SourceInitialized;
+        Closing += MainWindow_Closing;
         Closed += MainWindow_Closed;
     }
 
@@ -26,7 +29,17 @@ public partial class MainWindow : Window
         _vm.RegisterHotkeys(hwnd);
     }
 
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        EnsureCleanedUp();
+    }
+
     private void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        EnsureCleanedUp();
+    }
+
+    public void EnsureCleanedUp()
     {
         _vm.Dispose();
     }

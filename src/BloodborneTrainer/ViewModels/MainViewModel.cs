@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Media;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -36,6 +37,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _hotkeysEnabled = true;
     private bool _isCheckingUpdate;
     private int _envRefreshCounter;
+    private int _disposed;
 
     public ObservableCollection<TrainerItemViewModel> LeftItems { get; } = new();
     public ObservableCollection<TrainerItemViewModel> RightItems { get; } = new();
@@ -442,8 +444,31 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
-        _pollTimer.Stop();
-        _hotkeyManager?.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        try
+        {
+            if (_pollTimer.Dispatcher.CheckAccess())
+                _pollTimer.Stop();
+            else
+                _pollTimer.Dispatcher.BeginInvoke(() => _pollTimer.Stop());
+        }
+        catch
+        {
+            // Ignore timer shutdown failure
+        }
+
+        try
+        {
+            if (_pollTimer.Dispatcher.CheckAccess())
+                _hotkeyManager?.Dispose();
+        }
+        catch
+        {
+            // Never allow hotkey teardown failure to skip memory restoration
+        }
+
         _service.Dispose();
     }
 
