@@ -12,11 +12,14 @@ public enum QuickSaveLoadOutcome
     SuccessSaved,
     SuccessLoadedAtTitle,
     SuccessLoadedReturnedToTitle,
+    SuccessUndoAtTitle,
+    SuccessUndoReturnedToTitle,
     Busy,
     SaveDirNotFound,
     SaveNotAllowedNow,
     SaveTimedOut,
     NoQuickSaveFound,
+    NoUndoSaveFound,
     ReturnToTitleTimedOut,
     IoFailed
 }
@@ -1147,6 +1150,103 @@ public sealed class BloodborneTrainerService : IDisposable
         return Path.Combine(baseDir, "SPRJ0005.trainer_quicksave");
     }
 
+    private static string GetUndoLoadBackupDirectory(string saveDir)
+    {
+        DirectoryInfo? parent = Directory.GetParent(saveDir);
+        string baseDir = parent != null ? parent.FullName : saveDir;
+        return Path.Combine(baseDir, "SPRJ0005.trainer_undoload");
+    }
+
+    private static Task<bool> AtomicBackupDirectoryAsync(string sourceDir, string targetBackupDir)
+    {
+        string tempDir = targetBackupDir + ".tmp";
+        return Task.Run(() =>
+        {
+            try
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
+
+                if (!CopySaveFilesWithRetry(sourceDir, tempDir, requireNonEmptyUserdata0: true))
+                    return false;
+
+                if (Directory.Exists(targetBackupDir))
+                    Directory.Delete(targetBackupDir, recursive: true);
+
+                Directory.Move(tempDir, targetBackupDir);
+                return true;
+            }
+            catch
+            {
+                try
+                {
+                    if (Directory.Exists(tempDir))
+                        Directory.Delete(tempDir, recursive: true);
+                }
+                catch { }
+                return false;
+            }
+        });
+    }
+
+    private async Task<bool> TriggerInGameNativeSaveAsync(string saveDir, ulong gm)
+    {
+        byte? canSave = _mem.ReadByte(gm + (ulong)BloodborneAddresses.GameManCanSaveFlag);
+        if (canSave == 0)
+            return false;
+
+        for (int w = 0; w < 40; w++)
+        {
+            if ((_mem.ReadInt32(gm + (ulong)BloodborneAddresses.GameManSaveBusyState) ?? 0) == 0)
+                break;
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        int activeSlot = _mem.ReadInt32(gm + (ulong)BloodborneAddresses.GameManActiveSaveSlot) ?? 0;
+        if (activeSlot < 0 || activeSlot > 9)
+            activeSlot = 0;
+
+        DateTime beforeWrite = GetLatestSaveWriteUtc(saveDir, activeSlot);
+
+        _mem.WriteByte(gm + (ulong)BloodborneAddresses.GameManReqSaveCharacter, 1);
+        _mem.WriteByte(gm + (ulong)BloodborneAddresses.GameManReqSaveGeneral, 1);
+        _mem.WriteByte(gm + (ulong)BloodborneAddresses.GameManReqSaveProfile, 1);
+
+        int idleAfterTriggerMs = 0;
+        for (int elapsed = 0; elapsed < 4000; elapsed += 40)
+        {
+            await Task.Delay(40).ConfigureAwait(false);
+            if (!_mem.IsAttached)
+                return false;
+
+            int busy = _mem.ReadInt32(gm + (ulong)BloodborneAddresses.GameManSaveBusyState) ?? 0;
+            byte reqChr = _mem.ReadByte(gm + (ulong)BloodborneAddresses.GameManReqSaveCharacter) ?? 0;
+            byte reqGen = _mem.ReadByte(gm + (ulong)BloodborneAddresses.GameManReqSaveGeneral) ?? 0;
+            DateTime afterWrite = GetLatestSaveWriteUtc(saveDir, activeSlot);
+
+            if (busy == 0 && reqChr == 0 && reqGen == 0)
+            {
+                if (afterWrite > beforeWrite)
+                {
+                    await Task.Delay(120).ConfigureAwait(false);
+                    return true;
+                }
+                idleAfterTriggerMs += 40;
+                if (idleAfterTriggerMs >= 600)
+                {
+                    await Task.Delay(120).ConfigureAwait(false);
+                    return true;
+                }
+            }
+            else
+            {
+                idleAfterTriggerMs = 0;
+            }
+        }
+
+        return false;
+    }
+
     public bool IsCurrentlyInGame()
     {
         if (!_mem.IsAttached)
@@ -1249,97 +1349,13 @@ public sealed class BloodborneTrainerService : IDisposable
                     if (canSave == 0)
                         return QuickSaveLoadOutcome.SaveNotAllowedNow;
 
-                    // Wait briefly if a native auto-save is already running
-                    for (int w = 0; w < 40; w++)
-                    {
-                        if ((_mem.ReadInt32(gm + (ulong)BloodborneAddresses.GameManSaveBusyState) ?? 0) == 0)
-                            break;
-                        await Task.Delay(50).ConfigureAwait(false);
-                    }
-
-                    int activeSlot = _mem.ReadInt32(gm + (ulong)BloodborneAddresses.GameManActiveSaveSlot) ?? 0;
-                    if (activeSlot < 0 || activeSlot > 9)
-                        activeSlot = 0;
-
-                    DateTime beforeWrite = GetLatestSaveWriteUtc(saveDir, activeSlot);
-
-                    // Trigger native SaveRequest (character slot + general + profile)
-                    _mem.WriteByte(gm + (ulong)BloodborneAddresses.GameManReqSaveCharacter, 1);
-                    _mem.WriteByte(gm + (ulong)BloodborneAddresses.GameManReqSaveGeneral, 1);
-                    _mem.WriteByte(gm + (ulong)BloodborneAddresses.GameManReqSaveProfile, 1);
-
-                    bool saveCompleted = false;
-                    int idleAfterTriggerMs = 0;
-                    for (int elapsed = 0; elapsed < 4000; elapsed += 40)
-                    {
-                        await Task.Delay(40).ConfigureAwait(false);
-                        if (!_mem.IsAttached)
-                            break;
-
-                        int busy = _mem.ReadInt32(gm + (ulong)BloodborneAddresses.GameManSaveBusyState) ?? 0;
-                        byte reqChr = _mem.ReadByte(gm + (ulong)BloodborneAddresses.GameManReqSaveCharacter) ?? 0;
-                        byte reqGen = _mem.ReadByte(gm + (ulong)BloodborneAddresses.GameManReqSaveGeneral) ?? 0;
-                        DateTime afterWrite = GetLatestSaveWriteUtc(saveDir, activeSlot);
-
-                        if (busy == 0 && reqChr == 0 && reqGen == 0)
-                        {
-                            if (afterWrite > beforeWrite)
-                            {
-                                saveCompleted = true;
-                                break;
-                            }
-                            idleAfterTriggerMs += 40;
-                            if (idleAfterTriggerMs >= 600)
-                            {
-                                saveCompleted = true;
-                                break;
-                            }
-                        }
-                        else
-                        {
-                            idleAfterTriggerMs = 0;
-                        }
-                    }
-
-                    if (!saveCompleted)
+                    if (!await TriggerInGameNativeSaveAsync(saveDir, gm).ConfigureAwait(false))
                         return QuickSaveLoadOutcome.SaveTimedOut;
-
-                    // Brief settle delay before snapshotting files
-                    await Task.Delay(120).ConfigureAwait(false);
                 }
             }
 
             string backupDir = GetQuickSaveBackupDirectory(saveDir);
-            string tempDir = backupDir + ".tmp";
-
-            bool ioOk = await Task.Run(() =>
-            {
-                try
-                {
-                    if (Directory.Exists(tempDir))
-                        Directory.Delete(tempDir, recursive: true);
-
-                    if (!CopySaveFilesWithRetry(saveDir, tempDir, requireNonEmptyUserdata0: true))
-                        return false;
-
-                    if (Directory.Exists(backupDir))
-                        Directory.Delete(backupDir, recursive: true);
-
-                    Directory.Move(tempDir, backupDir);
-                    return true;
-                }
-                catch
-                {
-                    try
-                    {
-                        if (Directory.Exists(tempDir))
-                            Directory.Delete(tempDir, recursive: true);
-                    }
-                    catch { }
-                    return false;
-                }
-            }).ConfigureAwait(false);
-
+            bool ioOk = await AtomicBackupDirectoryAsync(saveDir, backupDir).ConfigureAwait(false);
             return ioOk ? QuickSaveLoadOutcome.SuccessSaved : QuickSaveLoadOutcome.IoFailed;
         }
         finally
@@ -1348,7 +1364,13 @@ public sealed class BloodborneTrainerService : IDisposable
         }
     }
 
-    public async Task<QuickSaveLoadOutcome> QuickLoadAsync(Action? onReturningToTitle = null)
+    public Task<QuickSaveLoadOutcome> QuickLoadAsync(Action? onReturningToTitle = null) =>
+        RestoreFromBackupInternalAsync(isUndo: false, onReturningToTitle);
+
+    public Task<QuickSaveLoadOutcome> UndoQuickLoadAsync(Action? onReturningToTitle = null) =>
+        RestoreFromBackupInternalAsync(isUndo: true, onReturningToTitle);
+
+    private async Task<QuickSaveLoadOutcome> RestoreFromBackupInternalAsync(bool isUndo, Action? onReturningToTitle)
     {
         if (Interlocked.CompareExchange(ref _saveLoadBusy, 1, 0) != 0)
             return QuickSaveLoadOutcome.Busy;
@@ -1360,16 +1382,25 @@ public sealed class BloodborneTrainerService : IDisposable
             if (string.IsNullOrEmpty(saveDir) || !Directory.Exists(saveDir))
                 return QuickSaveLoadOutcome.SaveDirNotFound;
 
-            string backupDir = GetQuickSaveBackupDirectory(saveDir);
-            string backupSlot0 = Path.Combine(backupDir, "userdata0000");
-            if (!Directory.Exists(backupDir) || !File.Exists(backupSlot0) || new FileInfo(backupSlot0).Length == 0)
-                return QuickSaveLoadOutcome.NoQuickSaveFound;
+            string sourceBackupDir = isUndo
+                ? GetUndoLoadBackupDirectory(saveDir)
+                : GetQuickSaveBackupDirectory(saveDir);
+            string backupSlot0 = Path.Combine(sourceBackupDir, "userdata0000");
+            if (!Directory.Exists(sourceBackupDir) || !File.Exists(backupSlot0) || new FileInfo(backupSlot0).Length == 0)
+                return isUndo ? QuickSaveLoadOutcome.NoUndoSaveFound : QuickSaveLoadOutcome.NoQuickSaveFound;
+
+            string undoBackupDir = GetUndoLoadBackupDirectory(saveDir);
 
             if (!_mem.IsAttached || !IsCurrentlyInGame())
             {
+                if (!isUndo)
+                    await AtomicBackupDirectoryAsync(saveDir, undoBackupDir).ConfigureAwait(false);
+
                 bool restoredAtTitle = await Task.Run(() =>
-                    CopySaveFilesWithRetry(backupDir, saveDir, requireNonEmptyUserdata0: true)).ConfigureAwait(false);
-                return restoredAtTitle ? QuickSaveLoadOutcome.SuccessLoadedAtTitle : QuickSaveLoadOutcome.IoFailed;
+                    CopySaveFilesWithRetry(sourceBackupDir, saveDir, requireNonEmptyUserdata0: true)).ConfigureAwait(false);
+                if (!restoredAtTitle)
+                    return QuickSaveLoadOutcome.IoFailed;
+                return isUndo ? QuickSaveLoadOutcome.SuccessUndoAtTitle : QuickSaveLoadOutcome.SuccessLoadedAtTitle;
             }
 
             onReturningToTitle?.Invoke();
@@ -1379,6 +1410,15 @@ public sealed class BloodborneTrainerService : IDisposable
 
             try
             {
+                // Snapshot the pre-load game state into the undo slot before suppressing saves
+                if (!isUndo)
+                {
+                    if (gm > 0x10000 && (_mem.ReadByte(gm + (ulong)BloodborneAddresses.GameManCanSaveFlag) ?? 0) != 0)
+                        await TriggerInGameNativeSaveAsync(saveDir, gm).ConfigureAwait(false);
+
+                    await AtomicBackupDirectoryAsync(saveDir, undoBackupDir).ConfigureAwait(false);
+                }
+
                 // Let any in-flight save finish cleanly before blocking further saves
                 if (gm > 0x10000)
                 {
@@ -1443,9 +1483,11 @@ public sealed class BloodborneTrainerService : IDisposable
                 await Task.Delay(300).ConfigureAwait(false);
 
                 bool restored = await Task.Run(() =>
-                    CopySaveFilesWithRetry(backupDir, saveDir, requireNonEmptyUserdata0: true)).ConfigureAwait(false);
+                    CopySaveFilesWithRetry(sourceBackupDir, saveDir, requireNonEmptyUserdata0: true)).ConfigureAwait(false);
 
-                return restored ? QuickSaveLoadOutcome.SuccessLoadedReturnedToTitle : QuickSaveLoadOutcome.IoFailed;
+                if (!restored)
+                    return QuickSaveLoadOutcome.IoFailed;
+                return isUndo ? QuickSaveLoadOutcome.SuccessUndoReturnedToTitle : QuickSaveLoadOutcome.SuccessLoadedReturnedToTitle;
             }
             finally
             {

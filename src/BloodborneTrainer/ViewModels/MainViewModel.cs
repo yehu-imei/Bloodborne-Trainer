@@ -212,7 +212,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         QuickSaveLoadOutcome outcome = await _service.QuickLoadAsync(
             onReturningToTitle: () => ShowFooterStatus(L("QL_Returning"), autoClear: false));
+        HandleLoadOutcome(outcome);
+    }
 
+    private async Task RunUndoQuickLoadAsync()
+    {
+        QuickSaveLoadOutcome outcome = await _service.UndoQuickLoadAsync(
+            onReturningToTitle: () => ShowFooterStatus(L("QL_Returning"), autoClear: false));
+        HandleLoadOutcome(outcome);
+    }
+
+    private void HandleLoadOutcome(QuickSaveLoadOutcome outcome)
+    {
         switch (outcome)
         {
             case QuickSaveLoadOutcome.SuccessLoadedAtTitle:
@@ -223,11 +234,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 ShowFooterStatus(L("QL_LoadedReturned"));
                 PlaySuccessFeedback();
                 break;
+            case QuickSaveLoadOutcome.SuccessUndoAtTitle:
+                ShowFooterStatus(L("QL_UndoTitle"));
+                PlaySuccessFeedback();
+                break;
+            case QuickSaveLoadOutcome.SuccessUndoReturnedToTitle:
+                ShowFooterStatus(L("QL_UndoReturned"));
+                PlaySuccessFeedback();
+                break;
             case QuickSaveLoadOutcome.Busy:
                 ShowFooterStatus(L("QL_Busy"));
                 break;
             case QuickSaveLoadOutcome.NoQuickSaveFound:
                 ShowFooterStatus(L("QL_NoBackup"));
+                PlayFeedback(false);
+                break;
+            case QuickSaveLoadOutcome.NoUndoSaveFound:
+                ShowFooterStatus(L("QL_NoUndo"));
                 PlayFeedback(false);
                 break;
             case QuickSaveLoadOutcome.SaveDirNotFound:
@@ -377,10 +400,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         LeftItems.Add(new TrainerItemViewModel { Id = "Teleport", HotkeyKey = "HK_F2", LabelKey = "F_Teleport", TooltipKey = "Tip_Teleport", Kind = TrainerControlKind.Action, OnChanged = _ => PlayFeedback(_service.TeleportToSaved()) });
         LeftItems.Add(new TrainerItemViewModel { Id = "UndoTp", HotkeyKey = "HK_F3", LabelKey = "F_UndoTp", TooltipKey = "Tip_UndoTp", Kind = TrainerControlKind.Action, OnChanged = _ => PlayFeedback(_service.UndoTeleport()) });
 
-        LeftItems.Add(new TrainerItemViewModel { Id = "QuickSave", HotkeyKey = "HK_F4", LabelKey = "F_QuickSave", TooltipKey = "Tip_QuickSave", Kind = TrainerControlKind.Action, HasSpacingAbove = true, OnChanged = vm => { _ = RunQuickSaveAsync(); } });
-        LeftItems.Add(new TrainerItemViewModel { Id = "QuickLoad", HotkeyKey = "HK_F5", LabelKey = "F_QuickLoad", TooltipKey = "Tip_QuickLoad", Kind = TrainerControlKind.Action, OnChanged = vm => { _ = RunQuickLoadAsync(); } });
-
-        // Right Column (13 options)
+        // Right Column (16 options)
         RightItems.Add(new TrainerItemViewModel { Id = "AddVit", HotkeyKey = "HK_Ctrl1", LabelKey = "F_AddVit", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdVitality, 5)); UpdateTelemetry(); } });
         RightItems.Add(new TrainerItemViewModel { Id = "AddEnd", HotkeyKey = "HK_Ctrl2", LabelKey = "F_AddEnd", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdEndurance, 5)); UpdateTelemetry(); } });
         RightItems.Add(new TrainerItemViewModel { Id = "AddStr", HotkeyKey = "HK_Ctrl3", LabelKey = "F_AddStr", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdStrength, 5)); UpdateTelemetry(); } });
@@ -414,6 +434,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RightItems.Add(new TrainerItemViewModel { Id = "Silent", HotkeyKey = "HK_Alt2", LabelKey = "F_Silent", TooltipKey = "Tip_Silent", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetSilent(vm.IsEnabled)) });
         RightItems.Add(new TrainerItemViewModel { Id = "NoAttack", HotkeyKey = "HK_Alt3", LabelKey = "F_NoAttack", TooltipKey = "Tip_NoAttack", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetNoEnemyAttack(vm.IsEnabled)) });
         RightItems.Add(new TrainerItemViewModel { Id = "FreezeAi", HotkeyKey = "HK_Alt4", LabelKey = "F_FreezeAi", TooltipKey = "Tip_FreezeAi", Kind = TrainerControlKind.Toggle, OnChanged = vm => PlayFeedback(_service.SetFreezeEnemyAi(vm.IsEnabled)) });
+
+        RightItems.Add(new TrainerItemViewModel { Id = "QuickSave", HotkeyKey = "HK_F4", LabelKey = "F_QuickSave", TooltipKey = "Tip_QuickSave", Kind = TrainerControlKind.Action, HasSpacingAbove = true, OnChanged = vm => { _ = RunQuickSaveAsync(); } });
+        RightItems.Add(new TrainerItemViewModel { Id = "QuickLoad", HotkeyKey = "HK_F5", LabelKey = "F_QuickLoad", TooltipKey = "Tip_QuickLoad", Kind = TrainerControlKind.Action, OnChanged = vm => { _ = RunQuickLoadAsync(); } });
+        RightItems.Add(new TrainerItemViewModel { Id = "UndoQuickLoad", HotkeyKey = "HK_F6", LabelKey = "F_UndoQuickLoad", TooltipKey = "Tip_UndoQuickLoad", Kind = TrainerControlKind.Action, OnChanged = vm => { _ = RunUndoQuickLoadAsync(); } });
     }
 
     public void RegisterHotkeys(IntPtr hwnd)
@@ -457,6 +481,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotkeyManager.AddFeatureHotkey(NONE, 0x72, () => ById("UndoTp").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x73, () => ById("QuickSave").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x74, () => ById("QuickLoad").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(NONE, 0x75, () => ById("UndoQuickLoad").TriggerFromHotkey());
 
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x61, () => ById("AddVit").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x62, () => ById("AddEnd").TriggerFromHotkey());

@@ -298,7 +298,7 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 
 ---
 
-### 4.9 一键存档（`F4`）与一键读档（`F5`）
+### 4.9 一键存档（`F4`）、一键读档（`F5`）与撤销读档（`F6`）
 
 - **全局单例与关键偏移（实测自 `eboot.elf`）**：
   - `GameMan`（`[GuestBase + 0x05556678]`）：
@@ -313,9 +313,11 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
   1. 在游戏中检查 `[GameMan + 0x1578] != 0` 后，向 `+0x1547 / +0x1548 / +0x1549` 写 `1` 触发原生落盘；
   2. 轮询等待 `+0x1554 == 0` 且磁盘 `SPRJ0005\userdata000X` 修改时间刷新；
   3. 通过临时目录 `.tmp` 原子替换将 `SPRJ0005` 内全部 `userdata*` / `backup*` 备份至同级目录 `SPRJ0005.trainer_quicksave`。
-- **一键读档（`QuickLoadAsync`）**：
-  1. 若已处于标题界面，直接将 `SPRJ0005.trainer_quicksave` 覆盖回 `SPRJ0005`；
-  2. 若处于游戏中，先将 `[GameMan + 0x1578]` 置 `0` 屏蔽退出自动保存，再写 `[MenuMan + 0x0250] = 1` 触发干净退回标题；等待游戏卸载完毕回到标题界面后再写回备份存档，最后在 `finally` 与 `RestoreAllAndReset` 中恢复 `[GameMan + 0x1578] = 1`。
+- **一键读档（`QuickLoadAsync`）与撤销读档（`UndoQuickLoadAsync`）**：
+  1. 执行 `F5` 一键读档前，先自动保存/原子备份当前 `SPRJ0005` 至同级撤销槽 `SPRJ0005.trainer_undoload`（若在游戏中且允许存档，先触发一次原生落盘再备份，确保保留读档前最新进度）；
+  2. 若当前已处于标题界面，直接将目标备份目录覆盖回 `SPRJ0005`；
+  3. 若当前处于游戏中，先将 `[GameMan + 0x1578]` 置 `0` 屏蔽退出自动保存，再写 `[MenuMan + 0x0250] = 1` 触发干净退回标题；等待游戏卸载完毕回到标题界面后再写回目标备份存档，并在 `finally` 与 `RestoreAllAndReset` 中恢复 `[GameMan + 0x1578] = 1`；
+  4. `F6` 撤销读档复用同一无损退回与写回流程，将 `SPRJ0005.trainer_undoload` 还原回 `SPRJ0005`。
 
 ---
 
