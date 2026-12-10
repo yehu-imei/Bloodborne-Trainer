@@ -298,6 +298,27 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
 
 ---
 
+### 4.9 一键存档（`F4`）与一键读档（`F5`）
+
+- **全局单例与关键偏移（实测自 `eboot.elf`）**：
+  - `GameMan`（`[GuestBase + 0x05556678]`）：
+    - `+0x0008` (`byte`)：`ForceQuitFlag`（备用强制返回标题标志）
+    - `+0x1490` (`int32`)：当前激活的角色存档槽位 `0..9`（主菜单为 `-1`）
+    - `+0x1547` / `+0x1548` / `+0x1549` (`byte`)：原生存档请求位（见 `SaveRequest @ 0x01336DA0` 与 `InGameStep` 存档轮询 `0x0193FA2D`）
+    - `+0x1554` (`int32`)：存档任务忙碌状态（`0` 为空闲，非零表示正在落盘）
+    - `+0x1578` (`byte`)：允许存档开关（`GameMan` 构造于 `0x01566708` 初始化为 `1`；置 `0` 可阻断退出/定时自动保存）
+  - `MenuMan`（`[GuestBase + 0x05562878]`）：
+    - `+0x0250` (`int32`)：`ReturnToTitleRequest`（`InGameStep @ 0x0194058C` 读取并转入 `0x01940DD1` 无存盘安全退回标题分支，自动清零）
+- **一键存档（`QuickSaveAsync`）**：
+  1. 在游戏中检查 `[GameMan + 0x1578] != 0` 后，向 `+0x1547 / +0x1548 / +0x1549` 写 `1` 触发原生落盘；
+  2. 轮询等待 `+0x1554 == 0` 且磁盘 `SPRJ0005\userdata000X` 修改时间刷新；
+  3. 通过临时目录 `.tmp` 原子替换将 `SPRJ0005` 内全部 `userdata*` / `backup*` 备份至同级目录 `SPRJ0005.trainer_quicksave`。
+- **一键读档（`QuickLoadAsync`）**：
+  1. 若已处于标题界面，直接将 `SPRJ0005.trainer_quicksave` 覆盖回 `SPRJ0005`；
+  2. 若处于游戏中，先将 `[GameMan + 0x1578]` 置 `0` 屏蔽退出自动保存，再写 `[MenuMan + 0x0250] = 1` 触发干净退回标题；等待游戏卸载完毕回到标题界面后再写回备份存档，最后在 `finally` 与 `RestoreAllAndReset` 中恢复 `[GameMan + 0x1578] = 1`。
+
+---
+
 ## 5. 安全卸载与并发防崩溃流程
 
 当修改器关闭或调用 [`RestoreAllAndReset`](src/BloodborneTrainer/Services/BloodborneTrainerService.cs) 时，为防止游戏工作线程正好位于 Code Cave 内执行或正使用旧指令时卸载发生崩溃，采用固定安全顺序：

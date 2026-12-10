@@ -57,7 +57,52 @@ public static class RuntimeEnvironmentDetector
         return $"{cleanVer} ({cleanId})";
     }
 
-    private static string? ResolveGameRoot(string? attachedProcessPath)
+    public static string? ResolveSaveDirectory(string? attachedProcessPath)
+    {
+        string? gameRoot = ResolveGameRoot(attachedProcessPath);
+        if (string.IsNullOrEmpty(gameRoot))
+            return null;
+
+        string saveRoot = Path.Combine(gameRoot, "user", "savedata");
+        if (!Directory.Exists(saveRoot))
+            return null;
+
+        try
+        {
+            string? bestDir = null;
+            DateTime bestTime = DateTime.MinValue;
+
+            foreach (string candidate in Directory.EnumerateDirectories(saveRoot, "SPRJ0005", SearchOption.AllDirectories))
+            {
+                string slot0 = Path.Combine(candidate, "userdata0000");
+                string profile = Path.Combine(candidate, "userdata0010");
+                if (!File.Exists(slot0) && !File.Exists(profile))
+                    continue;
+
+                DateTime newest = DateTime.MinValue;
+                foreach (string f in Directory.EnumerateFiles(candidate, "userdata*"))
+                {
+                    DateTime wt = File.GetLastWriteTimeUtc(f);
+                    if (wt > newest)
+                        newest = wt;
+                }
+
+                if (bestDir == null || newest > bestTime)
+                {
+                    bestDir = candidate;
+                    bestTime = newest;
+                }
+            }
+
+            return bestDir;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string? ResolveGameRoot(string? attachedProcessPath)
     {
         if (!string.IsNullOrEmpty(attachedProcessPath))
         {
@@ -65,6 +110,7 @@ public static class RuntimeEnvironmentDetector
             for (int i = 0; i < 4 && dir != null; i++)
             {
                 if (Directory.EnumerateDirectories(dir.FullName, "CUSA*", SearchOption.TopDirectoryOnly).Any() ||
+                    Directory.Exists(Path.Combine(dir.FullName, "user", "savedata")) ||
                     File.Exists(Path.Combine(dir.FullName, "Lantern Engine.exe")))
                 {
                     return dir.FullName;
@@ -73,7 +119,7 @@ public static class RuntimeEnvironmentDetector
             }
         }
 
-        foreach (string procName in new[] { "Lantern Engine", "Bloodborne.Launcher" })
+        foreach (string procName in new[] { "Lantern Engine", "Bloodborne.Launcher", "Bloodborne" })
         {
             try
             {

@@ -17,8 +17,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly BloodborneTrainerService _service = new();
     private readonly DispatcherTimer _pollTimer;
+    private readonly DispatcherTimer _footerBannerTimer;
     private GlobalHotkeyManager? _hotkeyManager;
     private TrainerLanguage _language = TrainerLanguage.Simplified;
+    private string? _transientFooterMessage;
 
     private string _processNameDisplay = "bb-probe.exe";
     private string _pidDisplay = "--";
@@ -97,7 +99,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string InsightLabel => L("Insight");
     public string HeaderHotkeyText => L("HeaderHotkey");
     public string HeaderFeatureText => L("HeaderFeature");
-    public string FooterNoteText => L("FooterNote");
+    public string FooterNoteText => string.IsNullOrEmpty(_transientFooterMessage) ? L("FooterNote") : _transientFooterMessage;
     public string HotkeyStatusText => _hotkeysEnabled ? L("HotkeysOn") : L("HotkeysOff");
 
     public string ProcessNameDisplay { get => _processNameDisplay; private set { _processNameDisplay = value; OnPropertyChanged(); } }
@@ -130,6 +132,117 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
         _pollTimer.Tick += (_, _) => UpdateTelemetry();
         _pollTimer.Start();
+
+        _footerBannerTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(5)
+        };
+        _footerBannerTimer.Tick += (_, _) =>
+        {
+            _footerBannerTimer.Stop();
+            _transientFooterMessage = null;
+            OnPropertyChanged(nameof(FooterNoteText));
+        };
+
+        UpdateTelemetry();
+    }
+
+    private void ShowFooterStatus(string message, bool autoClear = true)
+    {
+        void Apply()
+        {
+            _transientFooterMessage = message;
+            OnPropertyChanged(nameof(FooterNoteText));
+            _footerBannerTimer.Stop();
+            if (autoClear)
+                _footerBannerTimer.Start();
+        }
+
+        if (_pollTimer.Dispatcher.CheckAccess())
+            Apply();
+        else
+            _pollTimer.Dispatcher.BeginInvoke(Apply);
+    }
+
+    private void PlaySuccessFeedback()
+    {
+        try
+        {
+            SystemSounds.Asterisk.Play();
+        }
+        catch
+        {
+            // Ignore audio device absence
+        }
+    }
+
+    private async Task RunQuickSaveAsync()
+    {
+        ShowFooterStatus(L("QS_Saving"), autoClear: false);
+        QuickSaveLoadOutcome outcome = await _service.QuickSaveAsync();
+        switch (outcome)
+        {
+            case QuickSaveLoadOutcome.SuccessSaved:
+                ShowFooterStatus(string.Format(L("QS_Saved"), DateTime.Now.ToString("HH:mm:ss")));
+                PlaySuccessFeedback();
+                break;
+            case QuickSaveLoadOutcome.Busy:
+                ShowFooterStatus(L("QL_Busy"));
+                break;
+            case QuickSaveLoadOutcome.SaveNotAllowedNow:
+                ShowFooterStatus(L("QS_NotAllowed"));
+                PlayFeedback(false);
+                break;
+            case QuickSaveLoadOutcome.SaveDirNotFound:
+                ShowFooterStatus(L("QS_NoSaveDir"));
+                PlayFeedback(false);
+                break;
+            case QuickSaveLoadOutcome.SaveTimedOut:
+                ShowFooterStatus(L("QS_Timeout"));
+                PlayFeedback(false);
+                break;
+            default:
+                ShowFooterStatus(L("QS_IoFailed"));
+                PlayFeedback(false);
+                break;
+        }
+    }
+
+    private async Task RunQuickLoadAsync()
+    {
+        QuickSaveLoadOutcome outcome = await _service.QuickLoadAsync(
+            onReturningToTitle: () => ShowFooterStatus(L("QL_Returning"), autoClear: false));
+
+        switch (outcome)
+        {
+            case QuickSaveLoadOutcome.SuccessLoadedAtTitle:
+                ShowFooterStatus(L("QL_LoadedTitle"));
+                PlaySuccessFeedback();
+                break;
+            case QuickSaveLoadOutcome.SuccessLoadedReturnedToTitle:
+                ShowFooterStatus(L("QL_LoadedReturned"));
+                PlaySuccessFeedback();
+                break;
+            case QuickSaveLoadOutcome.Busy:
+                ShowFooterStatus(L("QL_Busy"));
+                break;
+            case QuickSaveLoadOutcome.NoQuickSaveFound:
+                ShowFooterStatus(L("QL_NoBackup"));
+                PlayFeedback(false);
+                break;
+            case QuickSaveLoadOutcome.SaveDirNotFound:
+                ShowFooterStatus(L("QS_NoSaveDir"));
+                PlayFeedback(false);
+                break;
+            case QuickSaveLoadOutcome.ReturnToTitleTimedOut:
+                ShowFooterStatus(L("QL_ReturnTimeout"));
+                PlayFeedback(false);
+                break;
+            default:
+                ShowFooterStatus(L("QS_IoFailed"));
+                PlayFeedback(false);
+                break;
+        }
         UpdateTelemetry();
     }
 
@@ -264,6 +377,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         LeftItems.Add(new TrainerItemViewModel { Id = "Teleport", HotkeyKey = "HK_F2", LabelKey = "F_Teleport", TooltipKey = "Tip_Teleport", Kind = TrainerControlKind.Action, OnChanged = _ => PlayFeedback(_service.TeleportToSaved()) });
         LeftItems.Add(new TrainerItemViewModel { Id = "UndoTp", HotkeyKey = "HK_F3", LabelKey = "F_UndoTp", TooltipKey = "Tip_UndoTp", Kind = TrainerControlKind.Action, OnChanged = _ => PlayFeedback(_service.UndoTeleport()) });
 
+        LeftItems.Add(new TrainerItemViewModel { Id = "QuickSave", HotkeyKey = "HK_F4", LabelKey = "F_QuickSave", TooltipKey = "Tip_QuickSave", Kind = TrainerControlKind.Action, HasSpacingAbove = true, OnChanged = vm => { _ = RunQuickSaveAsync(); } });
+        LeftItems.Add(new TrainerItemViewModel { Id = "QuickLoad", HotkeyKey = "HK_F5", LabelKey = "F_QuickLoad", TooltipKey = "Tip_QuickLoad", Kind = TrainerControlKind.Action, OnChanged = vm => { _ = RunQuickLoadAsync(); } });
+
         // Right Column (13 options)
         RightItems.Add(new TrainerItemViewModel { Id = "AddVit", HotkeyKey = "HK_Ctrl1", LabelKey = "F_AddVit", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdVitality, 5)); UpdateTelemetry(); } });
         RightItems.Add(new TrainerItemViewModel { Id = "AddEnd", HotkeyKey = "HK_Ctrl2", LabelKey = "F_AddEnd", TooltipKey = "Tip_Stat", Kind = TrainerControlKind.Action, OnChanged = _ => { PlayFeedback(_service.AddAttribute(BloodborneAddresses.PgdEndurance, 5)); UpdateTelemetry(); } });
@@ -339,6 +455,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotkeyManager.AddFeatureHotkey(NONE, 0x70, () => ById("SavePos").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x71, () => ById("Teleport").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(NONE, 0x72, () => ById("UndoTp").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(NONE, 0x73, () => ById("QuickSave").TriggerFromHotkey());
+        _hotkeyManager.AddFeatureHotkey(NONE, 0x74, () => ById("QuickLoad").TriggerFromHotkey());
 
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x61, () => ById("AddVit").TriggerFromHotkey());
         _hotkeyManager.AddFeatureHotkey(CTRL, 0x62, () => ById("AddEnd").TriggerFromHotkey());
@@ -450,9 +568,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             if (_pollTimer.Dispatcher.CheckAccess())
+            {
                 _pollTimer.Stop();
+                _footerBannerTimer.Stop();
+            }
             else
-                _pollTimer.Dispatcher.BeginInvoke(() => _pollTimer.Stop());
+            {
+                _pollTimer.Dispatcher.BeginInvoke(() =>
+                {
+                    _pollTimer.Stop();
+                    _footerBannerTimer.Stop();
+                });
+            }
         }
         catch
         {

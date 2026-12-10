@@ -2,9 +2,9 @@
 
 <img src="Resources/TrainerIcon.png" alt="Bloodborne Trainer Icon" width="88" />
 
-# Bloodborne v1.09 Plus 32 Trainer
+# Bloodborne v1.09 Plus 34 Trainer
 
-**《血源诅咒》PC（Lantern Engine）v1.09 三十二项内存修改器**
+**《血源诅咒》PC（Lantern Engine）v1.09 三十四项内存修改器**
 
 [![Release](https://img.shields.io/github/v/release/yehu-imei/Bloodborne-Trainer?label=Release&color=d4a84f&style=flat-square)](https://github.com/yehu-imei/Bloodborne-Trainer/releases/latest)
 [![Game](https://img.shields.io/badge/Bloodborne-v1.09%20(CUSA03173%20%2F%20CUSA03023)-8b2635?style=flat-square)](https://github.com/yehu-imei/Bloodborne-Trainer/releases)
@@ -13,7 +13,7 @@
 [![Languages](https://img.shields.io/badge/UI-简体中文%20%2F%20繁體中文%20%2F%20English-2e7d32?style=flat-square)](#界面预览)
 [![Author](https://img.shields.io/badge/Author-yehu--imei-6b46c1?style=flat-square)](https://github.com/yehu-imei)
 
-[界面预览](#界面预览) · [发行版下载](https://github.com/yehu-imei/Bloodborne-Trainer/releases/tag/v1.0.9) · [功能列表](#三十二项功能与快捷键) · [使用说明](#快速上手) · [逆向原理](analyze.md) · [从源码构建](#从源码构建)
+[界面预览](#界面预览) · [发行版下载](https://github.com/yehu-imei/Bloodborne-Trainer/releases/tag/v1.0.9) · [功能列表](#三十四项功能与快捷键) · [使用说明](#快速上手) · [逆向原理](analyze.md) · [从源码构建](#从源码构建)
 
 </div>
 
@@ -22,7 +22,7 @@
 ## 界面预览
 
 <div align="center">
-  <img src="docs/screenshot.png" alt="Bloodborne v1.09 Plus 32 Trainer 界面截图" width="820" />
+  <img src="docs/screenshot.png" alt="Bloodborne v1.09 Plus 34 Trainer 界面截图" width="820" />
 </div>
 
 ### 主要特性
@@ -49,7 +49,7 @@
 
 ## 快速上手
 
-1. 前往 [**Releases 发行版页面**](https://github.com/yehu-imei/Bloodborne-Trainer/releases/tag/v1.0.9) 下载单文件可执行程序 `Bloodborne.v1.09.Plus.32.Trainer.exe`。
+1. 前往 [**Releases 发行版页面**](https://github.com/yehu-imei/Bloodborne-Trainer/releases/tag/v1.0.9) 下载单文件可执行程序 `Bloodborne.v1.09.Plus.34.Trainer.exe`。
 2. 通过 **Lantern Engine** 启动《血源诅咒》（确保游戏进程 `bb-probe.exe` 已运行并加载存档进入游戏）。
 3. **以管理员身份运行**修改器（Windows 跨进程内存读写及汇编注入需要管理员权限）。
 4. 等待左侧状态栏显示 **已进入游戏** 与角色实时属性后，即可点击开关或按下对应快捷键使用各项功能。
@@ -61,9 +61,9 @@
 
 ---
 
-## 三十二项功能与快捷键
+## 三十四项功能与快捷键
 
-### 左侧功能栏（生存 / 资源 / 倍率 / 速度 / 传送）
+### 左侧功能栏（生存 / 资源 / 倍率 / 速度 / 传送 / 存读档）
 
 | 快捷键 | 功能名称 | 功能说明 |
 | :--- | :--- | :--- |
@@ -86,6 +86,8 @@
 | `F1` | 保存位置 / Save Location | 保存玩家当前所处世界的三维坐标位置 |
 | `F2` | 瞬间转移 / Teleport | 传送到上一次保存的位置，并记录传送前坐标 |
 | `F3` | 撤销瞬移 / Undo Teleport | 返回上一次瞬间转移之前的世界坐标位置 |
+| `F4` | 一键存档 / Quick Save | 在游戏内触发实时存档并备份到快速存档槽 |
+| `F5` | 一键读档 / Quick Load | 屏蔽退出自动保存并返回标题界面，恢复快速存档后点继续即可 |
 
 ### 右侧功能栏（属性编辑 / 资源添加 / AI 控制）
 

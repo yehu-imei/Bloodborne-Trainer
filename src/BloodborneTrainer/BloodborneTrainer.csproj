@@ -8,10 +8,10 @@
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationIcon>..\..\Resources\Trainer.ico</ApplicationIcon>
-    <AssemblyName>Bloodborne v1.09 Plus 32 Trainer</AssemblyName>
+    <AssemblyName>Bloodborne v1.09 Plus 34 Trainer</AssemblyName>
     <RootNamespace>BloodborneTrainer</RootNamespace>
     <Version>1.0.9.0</Version>
-    <Product>Bloodborne v1.09 Plus 32 Trainer</Product>
+    <Product>Bloodborne v1.09 Plus 34 Trainer</Product>
     <Description>Single-EXE Trainer for Bloodborne PC (CUSA03173 v1.09 / bb-probe.exe)</Description>
 
     <!-- True portable single-EXE packaging -->

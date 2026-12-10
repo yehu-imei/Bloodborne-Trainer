@@ -10,6 +10,18 @@ public static class BloodborneAddresses
     public const ulong GameDataManOffset = 0x0553B130UL;
     public const ulong WorldChrManImpOffset = 0x0553E878UL;
     public const ulong Fd4TimeOffset = 0x054B7E00UL;
+    public const ulong GameManOffset = 0x05556678UL;
+    public const ulong MenuManOffset = 0x05562878UL;
+
+    // GameMan & MenuMan Save / Return-to-Title Offsets (verified against eboot.elf)
+    public const int GameManForceQuitFlag = 0x0008;       // byte: fallback quit to title
+    public const int GameManActiveSaveSlot = 0x1490;      // int32: 0..9 active character slot (-1 on menu)
+    public const int GameManReqSaveCharacter = 0x1547;    // byte: request save character slot
+    public const int GameManReqSaveGeneral = 0x1548;      // byte: request save cycle
+    public const int GameManReqSaveProfile = 0x1549;      // byte: request save profile (userdata0010)
+    public const int GameManSaveBusyState = 0x1554;       // int32: 0 = idle, non-zero = saving in progress
+    public const int GameManCanSaveFlag = 0x1578;         // byte: 1 = saving allowed, 0 = saving suppressed
+    public const int MenuManReturnToTitleReq = 0x0250;    // int32: 1 = clean return to title without saving
 
     // PlayerGameData ([GameDataMan + 0x08]) Field Offsets
     public const int PgdToPlayerGameData = 0x08;
