@@ -754,24 +754,14 @@ public sealed class BloodborneTrainerService : IDisposable
             BloodborneAddresses.PlayerResistDtHookOrig,
             BloodborneAddresses.CavePlayerResistDtOffset,
             enabled,
-            b => CodeCaveAssembler.BuildPlayerRawDtCave(
-                b,
-                BloodborneAddresses.CavePlayerResistDtOffset,
-                BloodborneAddresses.PlayerResistDtReturnOffset,
-                BloodborneAddresses.PlayerResistDtHookOrig,
-                chrInsInR14: false));
+            CodeCaveAssembler.BuildPlayerResistRawDtCave);
 
         bool okSpEffect = ApplyCaveHook(
             BloodborneAddresses.PlayerSpEffectDtHookOffset,
             BloodborneAddresses.PlayerSpEffectDtHookOrig,
             BloodborneAddresses.CavePlayerSpEffectDtOffset,
             enabled,
-            b => CodeCaveAssembler.BuildPlayerRawDtCave(
-                b,
-                BloodborneAddresses.CavePlayerSpEffectDtOffset,
-                BloodborneAddresses.PlayerSpEffectDtReturnOffset,
-                BloodborneAddresses.PlayerSpEffectDtHookOrig,
-                chrInsInR14: true));
+            CodeCaveAssembler.BuildPlayerSpEffectRawDtCave);
 
         return okSpeed && okResist && okSpEffect;
     }
@@ -1156,6 +1146,16 @@ public sealed class BloodborneTrainerService : IDisposable
             byte[]? liveKeep = _mem.ReadBytes(keepVa, BloodborneAddresses.KeepEchoesNop.Length);
             if (liveKeep != null && liveKeep.AsSpan().SequenceEqual(BloodborneAddresses.KeepEchoesNop))
                 _mem.WriteCodeBytes(keepVa, BloodborneAddresses.KeepEchoesOrig);
+
+            ulong rally1Va = gBase + BloodborneAddresses.NoRallyPatch1Offset;
+            byte[]? liveRally1 = _mem.ReadBytes(rally1Va, BloodborneAddresses.NoRallyMod1.Length);
+            if (liveRally1 != null && liveRally1.AsSpan().SequenceEqual(BloodborneAddresses.NoRallyMod1))
+                _mem.WriteCodeBytes(rally1Va, BloodborneAddresses.NoRallyOrig1);
+
+            ulong rally2Va = gBase + BloodborneAddresses.NoRallyPatch2Offset;
+            byte[]? liveRally2 = _mem.ReadBytes(rally2Va, BloodborneAddresses.NoRallyMod2.Length);
+            if (liveRally2 != null && liveRally2.AsSpan().SequenceEqual(BloodborneAddresses.NoRallyMod2))
+                _mem.WriteCodeBytes(rally2Va, BloodborneAddresses.NoRallyOrig2);
         }
         catch
         {
@@ -1338,14 +1338,23 @@ public sealed class BloodborneTrainerService : IDisposable
                 return false;
         }
 
-        if (requireNonEmptyUserdata0)
-        {
-            string checkFile = Path.Combine(targetDir, "userdata0000");
-            if (!File.Exists(checkFile) || new FileInfo(checkFile).Length == 0)
-                return false;
-        }
+        if (requireNonEmptyUserdata0 && !HasValidSaveSlotFiles(targetDir))
+            return false;
 
         return true;
+    }
+
+    private static bool HasValidSaveSlotFiles(string dir)
+    {
+        if (!Directory.Exists(dir))
+            return false;
+
+        foreach (string f in Directory.EnumerateFiles(dir, "userdata*", SearchOption.TopDirectoryOnly))
+        {
+            if (new FileInfo(f).Length > 0)
+                return true;
+        }
+        return false;
     }
 
     public async Task<QuickSaveLoadOutcome> QuickSaveAsync()
@@ -1405,8 +1414,7 @@ public sealed class BloodborneTrainerService : IDisposable
             string sourceBackupDir = isUndo
                 ? GetUndoLoadBackupDirectory(saveDir)
                 : GetQuickSaveBackupDirectory(saveDir);
-            string backupSlot0 = Path.Combine(sourceBackupDir, "userdata0000");
-            if (!Directory.Exists(sourceBackupDir) || !File.Exists(backupSlot0) || new FileInfo(backupSlot0).Length == 0)
+            if (!HasValidSaveSlotFiles(sourceBackupDir))
                 return isUndo ? QuickSaveLoadOutcome.NoUndoSaveFound : QuickSaveLoadOutcome.NoQuickSaveFound;
 
             string undoBackupDir = GetUndoLoadBackupDirectory(saveDir);

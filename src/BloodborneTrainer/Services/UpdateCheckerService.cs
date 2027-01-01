@@ -19,8 +19,8 @@ public sealed record UpdateCheckResult(UpdateCheckOutcome Outcome, string Latest
 
 public static class UpdateCheckerService
 {
-    public const string TrainerBuildVersion = "Build.2026.12.07";
-    public const string TrainerTagVersion = "v1.0.9";
+    public const string TrainerBuildVersion = "Build.2027.01.01";
+    public const string TrainerTagVersion = "Build.2027.01.01";
     public const string AuthorName = "yehu-imei";
     public const string AuthorProfileUrl = "https://github.com/yehu-imei";
     public const string RepoUrl = "https://github.com/yehu-imei/Bloodborne-Trainer";
@@ -32,7 +32,7 @@ public static class UpdateCheckerService
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bloodborne-Trainer/1.0.9");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bloodborne-Trainer/Build.2027.01.01");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
@@ -91,7 +91,10 @@ public static class UpdateCheckerService
 
     private static bool TryParseVersion(string tag, out Version? version)
     {
-        string cleaned = tag.Trim().TrimStart('v', 'V').Split('-', '+')[0];
+        string cleaned = tag.Trim();
+        if (cleaned.StartsWith("Build.", StringComparison.OrdinalIgnoreCase))
+            cleaned = cleaned.Substring("Build.".Length);
+        cleaned = cleaned.TrimStart('v', 'V').Split('-', '+')[0];
         return Version.TryParse(cleaned, out version);
     }
 }

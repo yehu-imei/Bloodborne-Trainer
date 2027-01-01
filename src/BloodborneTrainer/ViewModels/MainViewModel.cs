@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Media;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -351,47 +352,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
         LeftItems.Add(new TrainerItemViewModel
         {
-            Id = "DmgMult", HotkeyKey = "HK_NumPlus", LabelKey = "F_DmgMult", TooltipKey = "Tip_DmgMult", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "2.0", FloatStep = 0.5f,
+            Id = "DmgMult", HotkeyKey = "HK_NumPlus", LabelKey = "F_DmgMult", TooltipKey = "Tip_DmgMult", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "2.0", FloatStep = 0.5f, MinFloatValue = 0.5f, MaxFloatValue = 100.0f,
             OnChanged = vm =>
             {
-                float m = float.TryParse(vm.InputValueText, out float v) ? v : 2.0f;
+                float m = float.TryParse(vm.InputValueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 2.0f;
                 PlayFeedback(_service.SetDamageMultiplier(vm.IsEnabled, m));
             }
         });
         LeftItems.Add(new TrainerItemViewModel
         {
-            Id = "EchoesMult", HotkeyKey = "HK_NumMinus", LabelKey = "F_EchoesMult", TooltipKey = "Tip_EchoesMult", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "2.0", FloatStep = 0.5f,
+            Id = "EchoesMult", HotkeyKey = "HK_NumMinus", LabelKey = "F_EchoesMult", TooltipKey = "Tip_EchoesMult", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "2.0", FloatStep = 0.5f, MinFloatValue = 0.5f, MaxFloatValue = 100.0f,
             OnChanged = vm =>
             {
-                float m = float.TryParse(vm.InputValueText, out float v) ? v : 2.0f;
+                float m = float.TryParse(vm.InputValueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 2.0f;
                 PlayFeedback(_service.SetEchoesMultiplier(vm.IsEnabled, m));
             }
         });
 
         LeftItems.Add(new TrainerItemViewModel
         {
-            Id = "PlayerSpeed", HotkeyKey = "HK_PageUp", LabelKey = "F_PlayerSpeed", TooltipKey = "Tip_PlayerSpeed", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "1.5", FloatStep = 0.25f, HasSpacingAbove = true,
+            Id = "PlayerSpeed", HotkeyKey = "HK_PageUp", LabelKey = "F_PlayerSpeed", TooltipKey = "Tip_PlayerSpeed", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "1.5", FloatStep = 0.5f, MinFloatValue = 0.5f, MaxFloatValue = 20.0f, HasSpacingAbove = true,
             OnChanged = vm =>
             {
-                float m = float.TryParse(vm.InputValueText, out float v) ? v : 1.5f;
+                float m = float.TryParse(vm.InputValueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 1.5f;
                 PlayFeedback(_service.SetPlayerSpeed(vm.IsEnabled, m));
             }
         });
         LeftItems.Add(new TrainerItemViewModel
         {
-            Id = "MoveSpeed", HotkeyKey = "HK_End", LabelKey = "F_MoveSpeed", TooltipKey = "Tip_MoveSpeed", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "1.5", FloatStep = 0.25f,
+            Id = "MoveSpeed", HotkeyKey = "HK_End", LabelKey = "F_MoveSpeed", TooltipKey = "Tip_MoveSpeed", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "1.5", FloatStep = 0.5f, MinFloatValue = 0.5f, MaxFloatValue = 20.0f,
             OnChanged = vm =>
             {
-                float m = float.TryParse(vm.InputValueText, out float v) ? v : 1.5f;
+                float m = float.TryParse(vm.InputValueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 1.5f;
                 PlayFeedback(_service.SetMoveSpeed(vm.IsEnabled, m));
             }
         });
         LeftItems.Add(new TrainerItemViewModel
         {
-            Id = "GameSpeed", HotkeyKey = "HK_PageDown", LabelKey = "F_GameSpeed", TooltipKey = "Tip_GameSpeed", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "2.0", FloatStep = 0.25f,
+            Id = "GameSpeed", HotkeyKey = "HK_PageDown", LabelKey = "F_GameSpeed", TooltipKey = "Tip_GameSpeed", Kind = TrainerControlKind.ToggleWithFloatStepper, InputValueText = "2.0", FloatStep = 0.5f, MinFloatValue = 0.5f, MaxFloatValue = 20.0f,
             OnChanged = vm =>
             {
-                float m = float.TryParse(vm.InputValueText, out float v) ? v : 2.0f;
+                float m = float.TryParse(vm.InputValueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 2.0f;
                 PlayFeedback(_service.SetGameSpeed(vm.IsEnabled, m));
             }
         });

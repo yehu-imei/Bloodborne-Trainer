@@ -13,7 +13,7 @@
 [![Languages](https://img.shields.io/badge/UI-简体中文%20%2F%20繁體中文%20%2F%20English-2e7d32?style=flat-square)](#界面预览)
 [![Author](https://img.shields.io/badge/Author-yehu--imei-6b46c1?style=flat-square)](https://github.com/yehu-imei)
 
-[界面预览](#界面预览) · [发行版下载](https://github.com/yehu-imei/Bloodborne-Trainer/releases/tag/v1.0.9) · [功能列表](#三十五项功能与快捷键) · [使用说明](#快速上手) · [逆向原理](analyze.md) · [从源码构建](#从源码构建)
+[界面预览](#界面预览) · [发行版下载](https://github.com/yehu-imei/Bloodborne-Trainer/releases/latest) · [功能列表](#三十五项功能与快捷键) · [使用说明](#快速上手) · [逆向原理](analyze.md) · [从源码构建](#从源码构建)
 
 </div>
 
@@ -43,13 +43,13 @@
 | **启动器 / 模拟器** | Lantern Engine `0.9.43` |
 | **目标进程名** | `bb-probe.exe` |
 | **运行平台** | Windows 10 / 11 (x64) |
-| **修改器版本** | `Build.2026.12.07` (`v1.0.9`) |
+| **修改器版本** | `Build.2027.01.01` |
 
 ---
 
 ## 快速上手
 
-1. 前往 [**Releases 发行版页面**](https://github.com/yehu-imei/Bloodborne-Trainer/releases/tag/v1.0.9) 下载单文件可执行程序 `Bloodborne.v1.09.Plus.35.Trainer.exe`。
+1. 前往 [**Releases 发行版页面**](https://github.com/yehu-imei/Bloodborne-Trainer/releases/latest) 下载单文件可执行程序 `Bloodborne.v1.09.Plus.35.Trainer.exe`。
 2. 通过 **Lantern Engine** 启动《血源诅咒》（确保游戏进程 `bb-probe.exe` 已运行并加载存档进入游戏）。
 3. **以管理员身份运行**修改器（Windows 跨进程内存读写及汇编注入需要管理员权限）。
 4. 等待左侧状态栏显示 **已进入游戏** 与角色实时属性后，即可点击开关或按下对应快捷键使用各项功能。

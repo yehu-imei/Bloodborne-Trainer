@@ -220,12 +220,12 @@ public static class BloodborneAddresses
         0xC5, 0xFA, 0x10, 0x85, 0x7C, 0xFF, 0xFF, 0xFF
     };
 
-    // Buff/debuff timers (SpecialEffect::Update callsite at 0x018BFEE0) raw-dt override for Player
-    public const ulong PlayerSpEffectDtHookOffset = 0x018BFEE0UL;
-    public const ulong PlayerSpEffectDtReturnOffset = 0x018BFEE9UL;
+    // Buff/debuff timers (ChrIns::UpdateSpEffTimers @ 0x018BC991 -> sole caller of SpecialEffect::UpdateTimers @ 0x017E1AD0) raw-dt override for Player
+    public const ulong PlayerSpEffectDtHookOffset = 0x018BC991UL;
+    public const ulong PlayerSpEffectDtReturnOffset = 0x018BC999UL;
     public static readonly byte[] PlayerSpEffectDtHookOrig =
     {
-        0xC4, 0xC1, 0x7A, 0x10, 0x86, 0xE0, 0x00, 0x00, 0x00
+        0xC5, 0xFA, 0x11, 0x45, 0x8C, 0x49, 0x89, 0xFD
     };
 
     // MoveSpeed cave hook (ChrPhysicsModule)
