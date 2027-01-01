@@ -260,8 +260,13 @@ PlayerIns = [[GuestBase + 0x0553E878] + 0x60]
    - **原理**：入口时 `rsi` 为 `StepInfo*`，`[rsi + 8]` 为本帧时间步长 `deltaTime`。Cave（`0x050DBA90`）直接用 `[SlotValGameSpeed]` 乘以 `[rsi + 8]` 并写回，全局影响敌人、物理、世界与计时流逝速率。
 
 2. **玩家动作速度 (`PlayerSpeed`)**：
-   - **Hook 点**：`0x01A38430`（`ChrTimeModModule::Update`，`11B` 原指令 `push rbp; mov rbp, rsp; push r14; push rbx; sub rsp, 0x10`）。
-   - **原理**：入口 `rdi` 为 `ChrTimeModModule`（`m90`），`[rdi + 8]` 指向所属 `ChrIns*`，`xmm0` 为传入的帧时长 `dt`。Cave（`0x050DBAF0`）比对 `[rdi + 8] == PlayerIns`，仅当对象为玩家时将 `xmm0 *= [SlotValPlayerSpeed]`，实现只加速/减速玩家自身攻击、闪避、喝血动作而不影响敌人。
+   - **主 Hook 点**：`0x01A386B7`（`ChrTimeModModule::Update` 尾声，`14B` 原指令 `vmovss [rbx + 0x18], xmm0; add rsp, 0x10; pop rbx; pop r14; pop rbp; ret`）。
+   - **原理与防异常值加速衰减分离**：
+     - 此前在函数入口 `0x01A38430` 直接缩放 `xmm0` 会把未缩放原始帧步长 `[m90 + 0x1C]` 与缩放步长 `[m90 + 0x18]`（进而写入 `[ChrIns + 0xE0]`）一并放大，导致玩家身上的异常槽（慢毒/剧毒/狂暴/**兽槽**）及增益倒计时（怪兽血丸/火纸/雷纸等）也按倍率加速衰减。
+     - 现改为在函数尾声 `0x01A386B7` 仅当 `[rbx + 8] == PlayerIns` 时对写入 `[rbx + 0x18]` 的 `xmm0` 乘以 `[SlotValPlayerSpeed]`，完整保留 `[m90 + 0x1C]` 中的 1.0× 原始帧步长；
+     - 同时联动挂载两处玩家专属原始步长还原 Hook（共享 `BuildPlayerRawDtCave`）：
+       - `0x018BDCDE`（`ChrResistModule::Update @ 0x01A5C440` 唯一调用点，Cave `0x050DBD60`）：当 `rbx == PlayerIns` 时改从 `[[rbx + 0x3B0] + 0x90] + 0x1C` 读取未缩放原始 `dt`，保证慢毒、剧毒、狂暴、兽槽（`+0x1C`）等 5 项异常值严格保持 1.0× 正常速率衰减；
+       - `0x018BFEE0`（`SpecialEffect::Update @ 0x0177EC20` 唯一调用点，Cave `0x050DBDC0`）：当 `r14 == PlayerIns` 时同样改用原始 `dt`，保证怪兽血丸、火纸/雷纸、灵药等状态持续时间不受玩家动作加速影响。
 
 3. **玩家移动速度 (`MoveSpeed`)**：
    - **Hook 点**：`0x01A4ACC7`（`ChrPhysicsModule` 写入 `[hkpCharacterProxy + 0xA0]` 速度向量前，`11B` 原指令 `mov rax, qword ptr [r13 + 0x218]; mov rax, qword ptr [rax + 0x38]`）。

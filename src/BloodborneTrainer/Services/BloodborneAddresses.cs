@@ -205,12 +205,27 @@ public static class BloodborneAddresses
         0x55, 0x48, 0x89, 0xE5, 0x41, 0x56, 0x53, 0x48, 0x89, 0xF3
     };
 
-    // ChrTimeModModule dt hook (0x01A38430: push rbp; mov rbp,rsp; push r14; push rbx; sub rsp,0x10)
-    public const ulong PlayerSpeedHookOffset = 0x01A38430UL;
-    public const ulong PlayerSpeedReturnOffset = 0x01A3843BUL;
+    // ChrTimeModModule epilogue hook (0x01A386B7: preserves raw unscaled dt at [rbx+0x1C], scales [rbx+0x18] only)
+    public const ulong PlayerSpeedHookOffset = 0x01A386B7UL;
     public static readonly byte[] PlayerSpeedHookOrig =
     {
-        0x55, 0x48, 0x89, 0xE5, 0x41, 0x56, 0x53, 0x48, 0x83, 0xEC, 0x10
+        0xC5, 0xFA, 0x11, 0x43, 0x18, 0x48, 0x83, 0xC4, 0x10, 0x5B, 0x41, 0x5E, 0x5D, 0xC3
+    };
+
+    // Status buildup/decay (ChrResistModule::Update callsite at 0x018BDCDE) raw-dt override for Player
+    public const ulong PlayerResistDtHookOffset = 0x018BDCDEUL;
+    public const ulong PlayerResistDtReturnOffset = 0x018BDCE6UL;
+    public static readonly byte[] PlayerResistDtHookOrig =
+    {
+        0xC5, 0xFA, 0x10, 0x85, 0x7C, 0xFF, 0xFF, 0xFF
+    };
+
+    // Buff/debuff timers (SpecialEffect::Update callsite at 0x018BFEE0) raw-dt override for Player
+    public const ulong PlayerSpEffectDtHookOffset = 0x018BFEE0UL;
+    public const ulong PlayerSpEffectDtReturnOffset = 0x018BFEE9UL;
+    public static readonly byte[] PlayerSpEffectDtHookOrig =
+    {
+        0xC4, 0xC1, 0x7A, 0x10, 0x86, 0xE0, 0x00, 0x00, 0x00
     };
 
     // MoveSpeed cave hook (ChrPhysicsModule)
@@ -299,4 +314,6 @@ public static class BloodborneAddresses
     public const ulong CaveGodTakeHitOffset = 0x050DBC50UL;
     public const ulong CaveGodCdmNoHitOffset = 0x050DBCA0UL;
     public const ulong CavePlayerNoDamageOffset = 0x050DBCF0UL;
+    public const ulong CavePlayerResistDtOffset = 0x050DBD60UL;
+    public const ulong CavePlayerSpEffectDtOffset = 0x050DBDC0UL;
 }

@@ -560,23 +560,69 @@ public static class CodeCaveAssembler
         ulong caveVa = guestBase + BloodborneAddresses.CavePlayerSpeedOffset;
         ulong wcmVa = guestBase + BloodborneAddresses.WorldChrManImpOffset;
         ulong slotSpeed = guestBase + BloodborneAddresses.SlotValPlayerSpeed;
-        ulong returnVa = guestBase + BloodborneAddresses.PlayerSpeedReturnOffset;
 
         var buf = new CaveBuffer(caveVa);
-        // Hook at 0x01A38430: rdi = ChrTimeModModule (m90), [rdi + 8] = ChrIns*, xmm0 = dt
+        // Hook at 0x01A386B7 epilogue: rbx = ChrTimeModModule (m90), [rbx + 8] = ChrIns*, [rbx + 0x1C] = raw dt, xmm0 = scaled dt
         buf.Emit(0x48, 0x8B, 0x05);
         buf.EmitRel32(wcmVa);
         buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
         int jSkip1 = buf.EmitShortBranchPlaceholder(0x74);
         buf.Emit(0x48, 0x8B, 0x40, 0x60); // mov rax, [rax + 0x60] (PlayerIns)
-        buf.Emit(0x48, 0x39, 0x47, 0x08); // cmp [rdi + 8], rax
+        buf.Emit(0x48, 0x39, 0x43, 0x08); // cmp [rbx + 8], rax
         int jSkip2 = buf.EmitShortBranchPlaceholder(0x75);
         buf.Emit(0xC5, 0xFA, 0x59, 0x05); // vmulss xmm0, xmm0, dword ptr [slotSpeed]
         buf.EmitRel32(slotSpeed);
 
         buf.PatchShortBranchHere(jSkip1);
         buf.PatchShortBranchHere(jSkip2);
-        buf.Emit(BloodborneAddresses.PlayerSpeedHookOrig);
+        buf.Emit(BloodborneAddresses.PlayerSpeedHookOrig); // vmovss [rbx+0x18], xmm0; add rsp, 0x10; pop rbx; pop r14; pop rbp; ret
+        return buf.ToArray();
+    }
+
+    /// <summary>
+    /// Feeds unscaled raw frame dt ([ChrTimeModModule + 0x1C]) to status/resist decay and SpecialEffect timers
+    /// for PlayerIns so accelerating player action speed does not accelerate Beasthood/Poison/Frenzy/buff decay.
+    /// </summary>
+    public static byte[] BuildPlayerRawDtCave(
+        ulong guestBase,
+        ulong caveOffset,
+        ulong returnOffset,
+        byte[] origBytes,
+        bool chrInsInR14)
+    {
+        ulong caveVa = guestBase + caveOffset;
+        ulong wcmVa = guestBase + BloodborneAddresses.WorldChrManImpOffset;
+        ulong returnVa = guestBase + returnOffset;
+
+        var buf = new CaveBuffer(caveVa);
+        buf.Emit(origBytes); // default: load original dt into xmm0
+
+        buf.Emit(0x48, 0x8B, 0x05);
+        buf.EmitRel32(wcmVa);
+        buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
+        int jDone1 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0x48, 0x8B, 0x40, 0x60); // mov rax, [rax + 0x60] (PlayerIns)
+        if (chrInsInR14)
+            buf.Emit(0x49, 0x39, 0xC6); // cmp r14, rax
+        else
+            buf.Emit(0x48, 0x39, 0xC3); // cmp rbx, rax
+        int jDone2 = buf.EmitShortBranchPlaceholder(0x75);
+
+        if (chrInsInR14)
+            buf.Emit(0x49, 0x8B, 0x86, 0xB0, 0x03, 0x00, 0x00); // mov rax, [r14 + 0x3B0]
+        else
+            buf.Emit(0x48, 0x8B, 0x83, 0xB0, 0x03, 0x00, 0x00); // mov rax, [rbx + 0x3B0]
+        buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
+        int jDone3 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0x48, 0x8B, 0x80, 0x90, 0x00, 0x00, 0x00); // mov rax, [rax + 0x90] (ChrTimeModModule)
+        buf.Emit(0x48, 0x85, 0xC0); // test rax, rax
+        int jDone4 = buf.EmitShortBranchPlaceholder(0x74);
+        buf.Emit(0xC5, 0xFA, 0x10, 0x40, 0x1C); // vmovss xmm0, dword ptr [rax + 0x1C] (raw unscaled dt)
+
+        buf.PatchShortBranchHere(jDone1);
+        buf.PatchShortBranchHere(jDone2);
+        buf.PatchShortBranchHere(jDone3);
+        buf.PatchShortBranchHere(jDone4);
         buf.Emit(0xE9);
         buf.EmitRel32(returnVa);
         return buf.ToArray();

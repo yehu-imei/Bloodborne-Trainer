@@ -739,23 +739,41 @@ public sealed class BloodborneTrainerService : IDisposable
         if (!_mem.WriteFloat(gBase + BloodborneAddresses.SlotValPlayerSpeed, mult))
             return false;
 
-        if (enabled)
-        {
-            byte[] cave = CodeCaveAssembler.BuildPlayerSpeedCave(gBase);
-            if (!_mem.WriteCodeBytes(gBase + BloodborneAddresses.CavePlayerSpeedOffset, cave))
-                return false;
-        }
-        else
-        {
+        if (!enabled)
             System.Threading.Thread.Sleep(20);
-        }
 
-        byte[] jump = CodeCaveAssembler.BuildNearJumpPatch(
-            gBase + BloodborneAddresses.PlayerSpeedHookOffset,
-            gBase + BloodborneAddresses.CavePlayerSpeedOffset,
-            BloodborneAddresses.PlayerSpeedHookOrig.Length);
+        bool okSpeed = ApplyCaveHook(
+            BloodborneAddresses.PlayerSpeedHookOffset,
+            BloodborneAddresses.PlayerSpeedHookOrig,
+            BloodborneAddresses.CavePlayerSpeedOffset,
+            enabled,
+            CodeCaveAssembler.BuildPlayerSpeedCave);
 
-        return ApplyCodePatch(BloodborneAddresses.PlayerSpeedHookOffset, BloodborneAddresses.PlayerSpeedHookOrig, jump, enabled);
+        bool okResist = ApplyCaveHook(
+            BloodborneAddresses.PlayerResistDtHookOffset,
+            BloodborneAddresses.PlayerResistDtHookOrig,
+            BloodborneAddresses.CavePlayerResistDtOffset,
+            enabled,
+            b => CodeCaveAssembler.BuildPlayerRawDtCave(
+                b,
+                BloodborneAddresses.CavePlayerResistDtOffset,
+                BloodborneAddresses.PlayerResistDtReturnOffset,
+                BloodborneAddresses.PlayerResistDtHookOrig,
+                chrInsInR14: false));
+
+        bool okSpEffect = ApplyCaveHook(
+            BloodborneAddresses.PlayerSpEffectDtHookOffset,
+            BloodborneAddresses.PlayerSpEffectDtHookOrig,
+            BloodborneAddresses.CavePlayerSpEffectDtOffset,
+            enabled,
+            b => CodeCaveAssembler.BuildPlayerRawDtCave(
+                b,
+                BloodborneAddresses.CavePlayerSpEffectDtOffset,
+                BloodborneAddresses.PlayerSpEffectDtReturnOffset,
+                BloodborneAddresses.PlayerSpEffectDtHookOrig,
+                chrInsInR14: true));
+
+        return okSpeed && okResist && okSpEffect;
     }
 
     public bool SetGameSpeed(bool enabled, float mult)
@@ -1060,6 +1078,8 @@ public sealed class BloodborneTrainerService : IDisposable
             (BloodborneAddresses.EchoesUiSetHookOffset, BloodborneAddresses.EchoesUiSetHookOrig),
             (BloodborneAddresses.GameSpeedHookOffset, BloodborneAddresses.GameSpeedHookOrig),
             (BloodborneAddresses.PlayerSpeedHookOffset, BloodborneAddresses.PlayerSpeedHookOrig),
+            (BloodborneAddresses.PlayerResistDtHookOffset, BloodborneAddresses.PlayerResistDtHookOrig),
+            (BloodborneAddresses.PlayerSpEffectDtHookOffset, BloodborneAddresses.PlayerSpEffectDtHookOrig),
             (BloodborneAddresses.MoveSpeedHookOffset, BloodborneAddresses.MoveSpeedHookOrig),
             (BloodborneAddresses.GodIsNoHitHookOffset, BloodborneAddresses.GodIsNoHitHookOrig),
             (BloodborneAddresses.GodCanHitHookOffset, BloodborneAddresses.GodCanHitHookOrig),
